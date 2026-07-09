@@ -1,0 +1,248 @@
+<!-- 棋譜からレート推定（ブラウザ完結・インストール不要）
+     やねうら王のWebAssembly版(@mizarjp/yaneuraou.*)をCDNから読み込んで、
+     棋譜(KIF)を各局面エンジン評価し、勝率損失・悪手率からレートを推定する。
+     ※現在は評価ファイル不要の material 評価で動作（プラミング実証・軽量）。
+       実用精度にはNNUE版(halfkp)＋評価ファイルが必要（下部の注記参照）。 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>棋譜からレート推定</title>
+<script src="https://cdn.jsdelivr.net/npm/@mizarjp/yaneuraou.material@7.6.3-alpha.0/lib/yaneuraou.material.js"></script>
+<style>
+  :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
+    --muted:#8C97A8;--dim:#5C6674;--shu:#E24B3A;--ai:#5B79CC;--ok:#3FB27F;--gold:#C9A24B;
+    --mono:ui-monospace,Menlo,Consolas,monospace;--serif:"Noto Serif JP",serif;--sans:"Noto Sans JP",system-ui,sans-serif;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6}
+  .wrap{max-width:820px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-family:var(--serif);font-size:26px;margin:0 0 4px} h1 span{color:var(--shu)}
+  .tag{color:var(--muted);font-size:13px;margin-bottom:20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  label.lb{font-size:11px;color:var(--muted);letter-spacing:.04em;display:block;margin-bottom:4px}
+  textarea{width:100%;height:180px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+    color:var(--ink);font-family:var(--mono);font-size:12.5px;padding:9px}
+  input,select,button{font-family:inherit;font-size:14px;color:var(--ink)}
+  input,select{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:7px;padding:9px 18px;transition:.15s}
+  button:hover:not(:disabled){border-color:var(--ai)} button:disabled{opacity:.5;cursor:default}
+  .btn-go{background:var(--shu);border-color:var(--shu);color:#fff;font-weight:700}
+  .row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:12px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .status{font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:6px;background:var(--panel2);border:1px solid var(--line)}
+  .status.ok{color:var(--ok)} .status.err{color:var(--shu)} .status.load{color:var(--gold)}
+  .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px;display:none}
+  .bar i{display:block;height:100%;background:var(--ai);width:0;transition:width .2s}
+  .result{display:none;margin-top:14px}
+  .rescard{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:10px}
+  .rescard h3{font-family:var(--serif);margin:0 0 8px;font-size:16px}
+  .metric{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;padding:3px 0}
+  .metric .v{font-weight:700}
+  .band{margin-top:8px;font-family:var(--mono);font-size:14px;color:var(--gold)}
+  .note{color:var(--dim);font-size:11.5px;line-height:1.7;margin-top:8px}
+  code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-family:var(--mono);font-size:12px}
+  a{color:var(--ai)}
+</style>
+
+<div class="wrap">
+  <h1>棋譜から<span>レート推定</span></h1>
+  <div class="tag">棋譜(KIF)を貼るだけ。やねうら王のWebAssembly版をブラウザ内で回して、指し手の質からレートを推定します。インストール不要。　<a href="index.html">団体戦オーダーツールへ →</a></div>
+
+  <div class="panel">
+    <span id="engStatus" class="status load">エンジン読み込み中…</span>
+    <div style="margin-top:14px">
+      <label class="lb">棋譜(KIF形式) を貼り付け、またはファイルを選択</label>
+      <textarea id="kifText" placeholder="手合割：平手&#10;先手：〇〇&#10;後手：△△&#10;   1 ７六歩(77)&#10;   2 ３四歩(33)&#10;   ..."></textarea>
+    </div>
+    <div class="row">
+      <div class="field"><label class="lb">解析する選手名</label>
+        <input type="text" id="playerName" placeholder="例: 相手A / 田中" style="min-width:150px"></div>
+      <div class="field"><label class="lb">KIFファイル</label>
+        <input type="file" id="kifFile" accept=".kif,.kifu,.txt"></div>
+      <div class="field"><label class="lb">1局面あたりの探索ノード</label>
+        <select id="nodes"><option value="50000">50,000（速い）</option><option value="200000" selected>200,000</option><option value="800000">800,000（精密）</option></select></div>
+      <div class="field"><label class="lb">この選手の手番</label>
+        <select id="side"><option value="both">両者を表示</option><option value="0">先手</option><option value="1">後手</option></select></div>
+      <div class="field"><label class="lb">&nbsp;</label>
+        <button class="btn-go" id="run" disabled>解析する</button></div>
+    </div>
+    <div class="bar" id="bar"><i id="barI"></i></div>
+    <div id="msg" class="note"></div>
+  </div>
+
+  <div class="result panel" id="result">
+    <div id="resBody"></div>
+    <div id="sendPanel" style="display:none;border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+      <label class="lb">編成ツールへ送る（名前が一致した名簿のレートを更新します）</label>
+      <div class="row" style="margin-top:0">
+        <div class="field"><label class="lb">選手名</label><input type="text" id="sendName" style="min-width:150px"></div>
+        <div class="field"><label class="lb">推定レート（暫定・編集可）</label><input type="number" id="sendRating" class="mono" style="width:110px"></div>
+        <div class="field"><label class="lb">&nbsp;</label><button id="sendBtn">編成ツールへ送る</button></div>
+      </div>
+      <div id="sendMsg" class="note"></div>
+    </div>
+    <div class="note">
+      <b>精度についての注意（重要）：</b>現在は評価ファイル不要の <code>material</code> 評価（駒得のみ）で動いています。これは「リンクを開くだけで動く」ことの実証用で、位置的な悪手を見抜けないため、レート推定はまだ信頼できません。
+      実用には NNUE版 <code>@mizarjp/yaneuraou.halfkp</code> ＋ 再配布可の評価ファイル（tanuki-系など、数十MB、要ホスティング）に差し替える必要があります。
+      さらに、勝率損失を81dojo等の実レートに換算するには floodgate/24 での較正データが要ります（上の推定レートは暫定なので、分かる場合は手で直して送ってください）。
+    </div>
+    <div class="note"><a href="index.html">← 団体戦オーダーツールへ戻る</a></div>
+  </div>
+
+  <div class="note">
+    エンジン: やねうら王 WebAssembly版（<code>@mizarjp/yaneuraou.material</code>, GPL）。Lishogi等でブラウザ内解析に使われている系統です。<br>
+    速度を上げるにはマルチスレッド化が有効ですが、それには <code>COOP/COEP</code> ヘッダが必要で、GitHub Pagesでは設定できません。速度が要るなら Cloudflare Pages / Netlify 等のヘッダ設定可能なホストを推奨します。
+  </div>
+</div>
+
+<script>
+/* ---- 検証済みKIFパーサ ---- */
+const ZEN="０１２３４５６７８９", KAN="〇一二三四五六七八九";
+const PIECE={"歩":"P","香":"L","桂":"N","銀":"S","金":"G","角":"B","飛":"R","玉":"K","王":"K"};
+const fileFW=ch=>{const i=ZEN.indexOf(ch);return i>=0?i:"0123456789".indexOf(ch);};
+const rankK=ch=>{const i=KAN.indexOf(ch);return i>=0?i:"0123456789".indexOf(ch);};
+const rankLetter=r=>"_abcdefghi"[r];
+function parseKifMoves(text){
+  const moves=[]; let prevDest=null;
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim();
+    const m=line.match(/^(\d+)\s+(.+?)(?:\s+\(|\s*$)/);
+    if(!m) continue;
+    let mv=m[2];
+    if(/^(投了|中断|千日手|持将棋|詰み|反則|時間切れ)/.test(mv)) break;
+    let df,dr;
+    if(mv.startsWith("同")){ if(!prevDest)continue; df=prevDest[0]; dr=prevDest[1]; mv=mv.replace(/^同[\s　]*/,""); }
+    else { df=fileFW(mv[0]); dr=rankK(mv[1]); mv=mv.slice(2); }
+    prevDest=[df,dr];
+    const promote=/成/.test(mv)&&!/不成/.test(mv);
+    if(/打/.test(mv)){ const P=PIECE[mv[0]]; if(P) moves.push(P+"*"+df+rankLetter(dr)); continue; }
+    const om=raw.match(/\((\d)(\d)\)/); if(!om) continue;
+    moves.push(""+(+om[1])+rankLetter(+om[2])+df+rankLetter(dr)+(promote?"+":""));
+  }
+  return moves;
+}
+const sigmoid=cp=>1/(1+Math.exp(-Math.max(-4000,Math.min(4000,cp))/600));
+
+/* ---- エンジン(検証済みのpostMessage/addMessageListener API) ---- */
+let engine=null, listeners=[];
+function attach(eng){ engine=eng; eng.addMessageListener(l=>{ for(const f of listeners.slice()) f(l); }); }
+const send=c=>engine.postMessage(c);
+const waitFor=t=>new Promise(r=>{const f=l=>{if(l.startsWith(t)){listeners.splice(listeners.indexOf(f),1);r(l);}};listeners.push(f);});
+const bestScore=(usiMoves,nodes)=>new Promise(res=>{
+  let s=null;
+  const f=l=>{ const m=l.match(/score (cp|mate) (-?\d+)/);
+    if(m) s = m[1]==="mate" ? (+m[2]>=0?100000:-100000) : +m[2];
+    if(l.startsWith("bestmove")){ listeners.splice(listeners.indexOf(f),1); res(s); } };
+  listeners.push(f);
+  send("position startpos"+(usiMoves.length?" moves "+usiMoves.join(" "):""));
+  send("go nodes "+nodes);
+});
+
+const $=id=>document.getElementById(id);
+async function initEngine(){
+  try{
+    if(typeof YaneuraOu_Material!=="function") throw new Error("エンジンのスクリプトが読み込めませんでした");
+    const eng=await YaneuraOu_Material();
+    attach(eng);
+    send("usi"); await waitFor("usiok");
+    send("setoption name USI_Hash value 128");
+    send("isready"); await waitFor("readyok");
+    send("usinewgame");
+    $("engStatus").className="status ok"; $("engStatus").textContent="エンジン準備完了（material評価）";
+    $("run").disabled=false;
+  }catch(e){
+    $("engStatus").className="status err";
+    $("engStatus").textContent="エンジン読み込み失敗: "+e.message+"（ネットワーク/ホスト設定を確認）";
+  }
+}
+initEngine();
+
+$("kifFile").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ $("kifText").value=rd.result; };
+  rd.readAsText(f,"utf-8");
+});
+
+$("run").addEventListener("click",async()=>{
+  const moves=parseKifMoves($("kifText").value);
+  const msg=$("msg");
+  if(moves.length<4){ msg.style.color="var(--shu)"; msg.textContent="手が短すぎるか、KIFを解析できませんでした（指し手行の形式を確認）。"; return; }
+  msg.style.color="var(--dim)"; msg.textContent=moves.length+"手を解析します…";
+  $("run").disabled=true; $("bar").style.display="block"; $("result").style.display="none";
+  const nodes=+$("nodes").value;
+
+  // 各局面を1回ずつ評価
+  const wr=[]; const pref=[];
+  for(let i=0;i<=moves.length;i++){
+    const sc=await bestScore(pref,nodes);
+    wr.push(sc==null?0.5:sigmoid(sc));
+    if(i<moves.length) pref.push(moves[i]);
+    $("barI").style.width=Math.round(i/moves.length*100)+"%";
+    if(i%2===0) await new Promise(r=>setTimeout(r,0)); // UIに描画を譲る
+  }
+  // 勝率損失(手番: 偶数=先手)
+  const loss={0:[],1:[]};
+  for(let i=0;i<moves.length;i++){
+    const l=Math.max(0, wr[i]-(1-wr[i+1]));
+    loss[i%2].push(l);
+  }
+  renderResult(loss);
+  $("run").disabled=false; $("bar").style.display="none";
+  msg.textContent="解析完了。";
+});
+
+function band(avgLossPct){
+  if(avgLossPct<2) return "高段者級(暫定)";
+  if(avgLossPct<4) return "有段者級(暫定)";
+  if(avgLossPct<7) return "中級者級(暫定)";
+  if(avgLossPct<12) return "初級者級(暫定)";
+  return "入門級(暫定)";
+}
+/* 暫定の数値レート(要較正・material評価では特に不確か)。編集前提の初期値。 */
+function ratingFromLoss(avgLossPct){
+  return Math.max(800, Math.min(2200, Math.round(1850 - avgLossPct*65)));
+}
+function renderResult(loss){
+  const sideSel=$("side").value;
+  const targets = sideSel==="both" ? [["先手",0],["後手",1]] : (sideSel==="0"?[["先手",0]]:[["後手",1]]);
+  let html=""; let sendSide=null, sendRating=null;
+  for(const [label,s] of targets){
+    const arr=loss[s]; if(!arr.length) continue;
+    const avg=arr.reduce((a,b)=>a+b,0)/arr.length;
+    const blunders=arr.filter(l=>l>=0.2).length;
+    const rest=ratingFromLoss(avg*100);
+    html+=`<div class="rescard"><h3>${label}（${arr.length}手）</h3>
+      <div class="metric"><span>平均勝率損失</span><span class="v">${(avg*100).toFixed(2)}%</span></div>
+      <div class="metric"><span>悪手率（勝率20%以上下落）</span><span class="v">${(blunders/arr.length*100).toFixed(1)}%（${blunders}手）</span></div>
+      <div class="band">推定棋力: ${band(avg*100)} / 暫定レート ${rest}</div></div>`;
+    if(sendSide===null){ sendSide=s; sendRating=rest; }
+  }
+  $("resBody").innerHTML=html;
+  $("result").style.display="block";
+
+  // 送信パネル: 単一の手番を選んでいる時に有効化(どちらの選手のレートか一意に定まるため)
+  const sp=$("sendPanel");
+  if(sideSel!=="both" && sendRating!=null){
+    sp.style.display="block";
+    $("sendName").value=$("playerName").value.trim();
+    $("sendRating").value=sendRating;
+    $("sendMsg").textContent="";
+  } else {
+    sp.style.display="none";
+    if(sendRating!=null){ $("resBody").insertAdjacentHTML("beforeend",
+      `<div class="note">編成ツールへ送るには、上の「この選手の手番」を先手か後手のどちらかにして解析してください（どちらの選手のレートか特定するため）。</div>`); }
+  }
+}
+
+/* 編成ツールへの受け渡し(共有localStorageキュー) */
+$("sendBtn").addEventListener("click",()=>{
+  const name=$("sendName").value.trim(), rating=Math.round(+$("sendRating").value);
+  const msg=$("sendMsg");
+  if(!name){ msg.style.color="var(--shu)"; msg.textContent="選手名を入力してください。"; return; }
+  if(!rating){ msg.style.color="var(--shu)"; msg.textContent="レートを入力してください。"; return; }
+  let q=[]; try{ q=JSON.parse(localStorage.getItem("bankubari.pendingRatings.v1"))||[]; }catch(e){}
+  q=q.filter(r=>r.name!==name); q.push({name,rating});
+  try{ localStorage.setItem("bankubari.pendingRatings.v1", JSON.stringify(q)); }
+  catch(e){ msg.style.color="var(--shu)"; msg.textContent="保存に失敗しました（ブラウザ設定）。"; return; }
+  msg.style.color="var(--ok)";
+  msg.textContent=`「${name} = ${rating}」を送信しました（受信待ち ${q.length}件）。編成ツールで「棋譜解析の結果を取り込む」を押すと反映されます。`;
+});
+</script>

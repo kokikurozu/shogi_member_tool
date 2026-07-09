@@ -1,0 +1,948 @@
+<!-- 大学将棋団体戦オーダー — 団体戦オーダー最適化ツール
+     ・完全ブラウザ完結(サーバー不要)。GitHub Pages 等にそのまま置けます。
+     ・パスワードは平文ではなくSHA-256ハッシュで照合(下の PASS_HASH)。
+       ※クライアント側の認証は「抑止」であって強固な秘匿ではありません。
+     ・パスワード変更: ブラウザのコンソールで  await sha256("新しいパスワード")
+       を実行し、出た文字列を PASS_HASH に貼り替えてください。 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大学将棋団体戦オーダー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0E1116; --panel:#171B23; --panel2:#1E2530; --line:#2B333F;
+    --ink:#EAEDF3; --muted:#8C97A8; --dim:#5C6674;
+    --shu:#E24B3A;        /* 朱 = 自チーム */
+    --ai:#5B79CC;         /* 藍 = 相手 */
+    --gold:#C9A24B;       /* 大将/強調 */
+    --ok:#3FB27F;
+    --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --serif:"Noto Serif JP",serif;
+    --sans:"Noto Sans JP",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);
+       font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
+  a{color:var(--ai)}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  input,select,button{font-family:inherit;font-size:14px;color:var(--ink)}
+  input,select{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+    padding:7px 9px;outline:none}
+  input:focus,select:focus{border-color:var(--ai)}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);
+    border-radius:7px;padding:8px 14px;transition:.15s}
+  button:hover{border-color:var(--ai)}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ai);outline-offset:1px}
+  .btn-go{background:var(--shu);border-color:var(--shu);color:#fff;font-weight:700}
+  .btn-go:hover{filter:brightness(1.08);border-color:var(--shu)}
+
+  /* ===== パスワード画面 ===== */
+  #gate{position:fixed;inset:0;background:radial-gradient(120% 90% at 50% 0%,#1a2030,#0E1116 70%);
+    display:flex;align-items:center;justify-content:center;z-index:50;padding:24px}
+  .gatebox{width:min(420px,100%);text-align:center}
+  .gatemark{font-family:var(--serif);font-size:33px;line-height:1.25;letter-spacing:.04em;
+    color:var(--ink)}
+  .gatemark span{color:var(--shu)}
+  .gatesub{color:var(--muted);margin:14px 0 30px}
+  #gate input{width:100%;text-align:center;letter-spacing:.25em;padding:12px;font-size:16px}
+  #gate button{width:100%;margin-top:12px}
+  .gateerr{color:var(--shu);min-height:20px;margin-top:12px;font-size:13px}
+  .gatenote{color:var(--dim);font-size:11.5px;margin-top:22px;line-height:1.7}
+
+  /* ===== 本体 ===== */
+  #app{display:none;max-width:1180px;margin:0 auto;padding:26px 20px 80px}
+  header.top{display:flex;align-items:flex-end;justify-content:space-between;
+    gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:22px}
+  .brand{font-size:30px;letter-spacing:.06em}
+  .brand span{color:var(--shu)}
+  .tag{color:var(--muted);font-size:13px;margin-top:4px;max-width:52ch}
+
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:22px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:11px;color:var(--muted);letter-spacing:.04em}
+  .field select,.field input{min-width:96px}
+  .controls .spacer{flex:1}
+  .ghost{background:transparent}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .panel h3{font-size:16px;margin-bottom:2px}
+  .panel .sub{color:var(--muted);font-size:11.5px;margin-bottom:12px}
+  .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--dim);
+    text-transform:uppercase}
+
+  table.roster{width:100%;border-collapse:collapse}
+  table.roster td{padding:3px 4px}
+  table.roster td.n{width:26px;text-align:right;color:var(--dim);font-family:var(--mono);font-size:12px}
+  table.roster input.name{width:100%}
+  table.roster input.rate{width:74px;text-align:right;font-family:var(--mono)}
+  table.roster thead th{font-size:10px;color:var(--dim);font-weight:400;padding:2px 4px;text-align:right;white-space:nowrap}
+  table.roster thead th.nm{text-align:left}
+  table.roster td.mv{width:20px;white-space:nowrap;padding-right:0;line-height:0}
+  table.roster td.mv button{display:block;padding:0;width:16px;height:13px;font-size:9px;line-height:11px;
+    border:none;background:transparent;color:var(--dim);border-radius:3px}
+  table.roster td.mv button:hover:not(:disabled){color:var(--ai);background:var(--panel2)}
+  table.roster td.mv button:disabled{opacity:.22;cursor:default}
+  table.roster td.rng{width:112px}
+  .strip{display:flex;gap:2px;align-items:center}
+  .strip .cell{width:9px;height:14px;border-radius:2px;background:var(--line)}
+  .strip .cell.on{background:var(--gold)}
+  .strip .lab{font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:6px;white-space:nowrap}
+
+  /* 相手オーダー ビルダー */
+  .lu{border:1px solid var(--line);border-radius:9px;padding:11px;margin-bottom:10px;background:var(--panel2)}
+  .lu-head{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+  .lu-head .ttl{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .lu-head .prob{width:74px}
+  .lu-head .rm{margin-left:auto;padding:4px 9px;font-size:12px;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:12px;padding:4px 8px;border:1px solid var(--line);border-radius:14px;
+    background:var(--panel);color:var(--muted);cursor:pointer;user-select:none;transition:.12s}
+  .chip .r{font-family:var(--mono);font-size:10px;opacity:.7;margin-left:3px}
+  .chip.on{background:rgba(91,121,204,.16);border-color:var(--ai);color:var(--ink)}
+  .chip.full{opacity:.4;cursor:not-allowed}
+  .lu-count{font-family:var(--mono);font-size:11px;margin-left:auto}
+  .lu-count.bad{color:var(--shu)} .lu-count.good{color:var(--ok)}
+
+  .autogen{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;
+    padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+  .autogen label{font-size:12px;color:var(--muted)}
+  .autogen select{min-width:92px}
+  .autogen .hint{font-size:11.5px;color:var(--dim)}
+  .run-row{display:flex;gap:12px;align-items:center;margin:24px 0 6px}
+  .run-row .btn-go{padding:12px 30px;font-size:15px}
+  #warn{color:var(--shu);font-size:13px}
+
+  /* ===== 結果 ===== */
+  #results{margin-top:26px;display:none}
+  .result-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  .result-head h2{font-size:20px}
+  /* 形勢バー */
+  .evalbar-wrap{margin:16px 0 6px}
+  .evalbar{position:relative;height:38px;border-radius:8px;overflow:hidden;display:flex;
+    border:1px solid var(--line)}
+  .evalbar .self{background:linear-gradient(180deg,#ef5a48,#d43e2d);display:flex;align-items:center;
+    padding-left:12px;color:#fff;font-family:var(--mono);font-weight:700;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+  .evalbar .opp{background:linear-gradient(180deg,#6a86d6,#4c69bd);flex:1;display:flex;align-items:center;
+    justify-content:flex-end;padding-right:12px;color:#fff;font-family:var(--mono);font-weight:700}
+  .evalbar .mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.5)}
+  .evallabels{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px}
+  .delta{font-family:var(--mono);font-size:13px}
+  .delta b{color:var(--ok)}
+  .swapnote{color:var(--muted);font-size:12.5px;margin-top:4px}
+
+  /* 駒タイル */
+  .board-row{display:flex;gap:9px;flex-wrap:wrap;margin:20px 0 8px}
+  .koma{width:104px;background:var(--panel2);border:1px solid var(--line);
+    clip-path:polygon(50% 0,86% 11%,100% 100%,0 100%,14% 11%);
+    padding:16px 8px 12px;text-align:center}
+  .koma .pos{font-family:var(--mono);font-size:10px;color:var(--gold);letter-spacing:.1em}
+  .koma .nm{font-family:var(--serif);font-size:16px;margin:3px 0 1px}
+  .koma .rt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .koma .wp{font-family:var(--mono);font-size:13px;font-weight:700;margin-top:5px}
+  .koma .bar{height:3px;border-radius:2px;margin-top:5px;background:var(--line);overflow:hidden}
+  .koma .bar i{display:block;height:100%;background:var(--shu)}
+
+  .cards{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px}
+  .rank{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px}
+  .rank .no{font-family:var(--serif);font-size:22px;color:var(--dim);text-align:center}
+  .rank.top .no{color:var(--shu)}
+  .rank .ord{font-size:13px}
+  .rank .ord b{font-weight:500}
+  .rank .stat{font-family:var(--mono);font-size:12.5px;text-align:right;white-space:nowrap}
+  .rank .stat .big{font-size:16px;font-weight:700;color:var(--ink)}
+  .rank{cursor:pointer;transition:border-color .12s,box-shadow .12s}
+  .rank:hover{border-color:var(--ai)}
+  .rank.active{border-color:var(--shu);box-shadow:inset 0 0 0 1px var(--shu)}
+
+  details.brk{margin-top:16px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:6px 14px}
+  details.brk summary{cursor:pointer;padding:8px 0;font-size:13px;color:var(--muted)}
+  .brk table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 12px}
+  .brk th,.brk td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  .brk td.wp{font-family:var(--mono);text-align:right}
+  .brk .opphdr{font-family:var(--mono);font-size:12px;color:var(--ai);margin:12px 0 4px}
+  .hidden{display:none!important}
+</style>
+
+<!-- ============ パスワード ============ -->
+<div id="gate">
+  <div class="gatebox">
+    <div class="gatemark">大学将棋<span>団体戦</span>オーダー</div>
+    <div class="gatesub">レーティングで組むオーダー最適化ツール</div>
+    <input id="pw" type="password" placeholder="パスワード" autocomplete="off" autofocus>
+    <button class="btn-go" id="unlock">開く</button>
+    <div class="gateerr" id="gateerr"></div>
+    <div class="gatenote">これは簡易的なアクセス制限です。ブラウザ内で照合しているだけなので、<br>
+      機密情報の保護には使えません。部内での軽い目隠し用途を想定しています。</div>
+  </div>
+</div>
+
+<!-- ============ 本体 ============ -->
+<div id="app">
+  <header class="top">
+    <div>
+      <div class="brand">大学将棋<span>団体戦</span>オーダー</div>
+      <div class="tag">名簿順を崩さずに7人を選び、相手の想定オーダーに対して勝ちやすい並びを全数探索する。
+        並べ替えは禁止、選ぶのは「誰を抜くか」だけ。</div>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="field"><label>勝率モデル</label>
+      <select id="model">
+        <option value="81dojo">81dojo (正規CDF)</option>
+        <option value="elo">Elo (ロジスティック)</option>
+      </select></div>
+    <div class="field" id="sigmaField"><label>σ (81dojo)</label>
+      <input id="sigma" class="mono" type="number" value="285" step="1"></div>
+    <div class="field"><label>目的</label>
+      <select id="objective">
+        <option value="team_win">チーム勝率 (4勝以上)</option>
+        <option value="expected_boards">期待勝ち盤数</option>
+      </select></div>
+    <div class="field"><label>表示件数</label>
+      <input id="topN" class="mono" type="number" value="5" min="1" max="20"></div>
+    <div class="spacer"></div>
+    <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="loadSample">サンプル読込</button></div>
+    <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="exportJson">JSON書出</button></div>
+    <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="importBtn">JSON読込</button>
+      <input id="importFile" type="file" accept="application/json" class="hidden"></div>
+    <div class="field"><label>&nbsp;</label>
+      <span id="saveStatus" class="mono" style="font-size:11px;color:var(--muted);opacity:.45">自動保存</span></div>
+  </div>
+
+  <div class="controls" style="margin-top:-10px">
+    <div class="field"><label>この状況を名前を付けて保存</label>
+      <div style="display:flex;gap:6px">
+        <input id="slotName" placeholder="対戦名（例: A大戦）" style="min-width:150px">
+        <button class="ghost" id="slotSave">保存</button>
+      </div></div>
+    <div class="field"><label>保存済みスロット</label>
+      <div style="display:flex;gap:6px">
+        <select id="slotList" style="min-width:150px"><option value="">—</option></select>
+        <button class="ghost" id="slotLoad">読込</button>
+        <button class="ghost" id="slotDel">削除</button>
+      </div></div>
+    <div class="spacer"></div>
+    <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="pasteBtn">レートを貼り付け</button></div>
+    <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="importKifuBtn">棋譜解析の結果を取り込む</button></div>
+    <div class="field"><label>&nbsp;</label>
+      <a href="kifu.html" style="font-size:12px;color:var(--ai);align-self:center">棋譜からレート推定を開く ↗</a></div>
+    <div class="field" style="flex-basis:100%"><span id="slotMsg" class="hint" style="color:var(--dim);font-size:11.5px"></span></div>
+  </div>
+
+  <div id="pasteBox" class="panel hidden" style="margin-bottom:18px">
+    <div class="sub"><code>名前 レート</code> を1行ずつ貼り付け（カンマ・タブ・空白区切り可）。名前が自チーム・相手名簿と一致した選手のレートを更新します。<br>
+      例）<code>相手A 1580</code> / <code>田中,1490</code>。<code>shogi_skill.py</code> の推定値や81dojoレートをここに流し込めます。</div>
+    <textarea id="pasteArea" style="width:100%;height:120px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--ink);font-family:var(--mono);font-size:13px;padding:8px" placeholder="相手A 1580&#10;相手B 1640&#10;田中 1490"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+      <button class="ghost" id="pasteApply">反映する</button>
+      <button class="ghost" id="pasteClose">閉じる</button>
+      <span id="pasteMsg" class="hint" style="color:var(--dim);font-size:12px"></span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="eyebrow">Board order — 上から1将</div>
+      <h3>自チーム名簿</h3>
+      <div class="sub">右の帯は「その位置の選手が選抜次第で立てる盤」。中央ほど自由度が高く（位置7・8は全盤）、両端は固定です。▲▼で並べ替えられます。</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <button class="ghost" id="sortDescBtn">レート降順に整列</button>
+        <button class="ghost" id="altBtn">交互配置に整列</button>
+        <button class="ghost" id="optArrBtn">相手に合わせて配置を最適化</button>
+      </div>
+      <div id="optNote" style="margin-bottom:10px;color:var(--dim);font-size:11.5px"></div>
+      <table class="roster">
+        <thead><tr><th></th><th></th><th class="nm">選手</th><th>レート</th><th>立てる盤 1–7</th></tr></thead>
+        <tbody id="ourBody"></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">Opponent pool</div>
+      <h3>相手チーム名簿</h3>
+      <div class="sub">相手の全登録メンバー。ここから想定オーダーを組みます。</div>
+      <button class="ghost" id="shuffleOppBtn" style="margin-bottom:10px">配置をバラバラにする</button>
+      <table class="roster"><tbody id="oppBody"></tbody></table>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:18px">
+    <div class="eyebrow">Expected opponent orders</div>
+    <h3>相手の想定オーダー</h3>
+    <div class="sub">相手も名簿順を崩せません。下で自動生成するか、チップを選んで手動で組めます（出現確率の合計は自動で正規化）。</div>
+    <div class="autogen">
+      <label>レート順で自動生成</label>
+      <select id="autoCount">
+        <option value="0">手動</option>
+        <option value="1">1件</option><option value="2">2件</option><option value="3">3件</option>
+        <option value="4">4件</option><option value="5">5件</option><option value="6">6件</option>
+        <option value="7">7件</option><option value="8">8件</option><option value="9">9件</option>
+        <option value="10">10件</option>
+      </select>
+      <span class="hint">相手レートの上位から、7枠目の入替を強い順に生成。相手レートを変えると作り直します。確率は編集可。</span>
+    </div>
+    <div id="luList"></div>
+    <button class="ghost" id="addLu">＋ 想定オーダーを追加</button>
+  </div>
+
+  <div class="run-row">
+    <button class="btn-go" id="run">最適化する</button>
+    <span id="warn"></span>
+  </div>
+
+  <section id="results">
+    <div class="result-head">
+      <h2>推奨オーダー</h2>
+      <span class="delta" id="deltaLine"></span>
+    </div>
+    <div class="swapnote" id="swapNote"></div>
+
+    <div class="evalbar-wrap">
+      <div class="evalbar">
+        <div class="self" id="barSelf"></div>
+        <div class="opp" id="barOpp"></div>
+        <div class="mid"></div>
+      </div>
+      <div class="evallabels"><span>自チーム勝率</span><span>相手勝率</span></div>
+    </div>
+
+    <div class="eyebrow" style="margin-top:18px">最有力の相手案に対する盤別</div>
+    <div class="board-row" id="boardRow"></div>
+
+    <div class="eyebrow" style="margin-top:20px">候補オーダー — クリックで上の詳細を切替</div>
+    <div class="cards" id="rankCards"></div>
+    <details class="brk" id="brkBox">
+      <summary>相手案ごとの内訳を表示</summary>
+      <div id="brkBody"></div>
+    </details>
+  </section>
+</div>
+
+<script>
+/* ========= パスワード(SHA-256照合) ========= */
+const PASS_HASH = "85108e99e58bee6ba05273c5b78e10370558f7ee707b8b6f9b71e2301334a881"; // 既定: shogibu2026
+async function sha256(s){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+window.sha256 = sha256; // パスワード変更用: コンソールで await sha256("新パス")
+async function tryUnlock(){
+  const v = document.getElementById("pw").value;
+  const err = document.getElementById("gateerr");
+  if(!v){ err.textContent="パスワードを入力してください"; return; }
+  if(await sha256(v) === PASS_HASH){
+    document.getElementById("gate").style.display="none";
+    document.getElementById("app").style.display="block";
+  } else {
+    err.textContent="パスワードが違います";
+    document.getElementById("pw").select();
+  }
+}
+document.getElementById("unlock").addEventListener("click", tryUnlock);
+document.getElementById("pw").addEventListener("keydown", e=>{ if(e.key==="Enter") tryUnlock(); });
+
+/* ========= 計算(team_order.py / rating_models.py と同一ロジック) ========= */
+function erf(x){ const s=x<0?-1:1; x=Math.abs(x); const t=1/(1+0.3275911*x);
+  const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);
+  return s*y; }
+const normalCdf = x => 0.5*(1+erf(x/Math.SQRT2));
+function winprob(ra,rb,model,sigma,scale){
+  const d=ra-rb;
+  return model==="elo" ? 1/(1+Math.pow(10,-d/scale)) : normalCdf(d/sigma);
+}
+function probAtLeast(ps,k){ let dist=[1];
+  for(const p of ps){ const nx=new Array(dist.length+1).fill(0);
+    for(let j=0;j<dist.length;j++){ nx[j]+=dist[j]*(1-p); nx[j+1]+=dist[j]*p; } dist=nx; }
+  let s=0; for(let j=k;j<dist.length;j++) s+=dist[j]; return s; }
+function* combos(n,k,start=0,cur=[]){ if(cur.length===k){ yield cur.slice(); return; }
+  for(let i=start;i<=n-(k-cur.length);i++){ cur.push(i); yield* combos(n,k,i+1,cur); cur.pop(); } }
+
+/* ========= 状態 ========= */
+const SAMPLE = {
+  team_size:7,
+  our_roster:[["田中",1410],["佐藤",1430],["鈴木",1702],["高橋",1426],["伊藤",1234],
+    ["渡辺",1589],["山本",1469],["中村",1140],["小林",1599],["加藤",1358],
+    ["吉田",1676],["山田",1235],["佐々木",1426],["松本",1516]].map(([name,rating])=>({name,rating})),
+  opp_roster:[["相手A",1520],["相手B",1660],["相手C",1440],["相手D",1700],["相手E",1360],
+    ["相手F",1600],["相手G",1480],["相手H",1330],["相手I",1640],["相手J",1400],
+    ["相手K",1560],["相手L",1580],["相手M",1420],["相手N",1500]].map(([name,rating])=>({name,rating})),
+  opp_lineups:[
+    {prob:0.40,players:["相手A","相手B","相手C","相手D","相手E","相手F","相手G"]},
+    {prob:0.25,players:["相手A","相手B","相手C","相手D","相手E","相手F","相手H"]},
+    {prob:0.20,players:["相手A","相手B","相手C","相手E","相手F","相手G","相手I"]},
+    {prob:0.15,players:["相手A","相手C","相手D","相手E","相手G","相手H","相手J"]}
+  ]
+};
+const state = { teamSize:7, our:[], opp:[], oppLineups:[], autoCount:0 };
+
+/* レート順に想定オーダーをN件自動生成:
+   相手名簿から team_size 人を選ぶ全組合せを「セット総合レートの高い順」に並べ、
+   上位N件を採用。#1は最強セット、以降は7枠目付近が入れ替わったもの。
+   確率は幾何減衰(比0.6)で降順に付与し正規化。並びは相手の名簿順を保持。 */
+function generateRatingOrders(count){
+  const ts=state.teamSize, n=state.opp.length;
+  if(n<ts || count<1) return [];
+  const all=[];
+  for(const idx of combos(n,ts)){
+    let s=0; for(const i of idx) s+=state.opp[i].rating;
+    all.push({idx,s});
+  }
+  all.sort((a,b)=>b.s-a.s);
+  const picked=all.slice(0,count);
+  const r=0.6, w=picked.map((_,k)=>Math.pow(r,k)), wt=w.reduce((a,b)=>a+b,0);
+  return picked.map((p,k)=>{
+    const sel=new Array(n).fill(false); p.idx.forEach(i=>{ sel[i]=true; });
+    return { prob:Math.round(w[k]/wt*1000)/1000, sel };
+  });
+}
+function setAutoCount(c){
+  state.autoCount=c;
+  if(c>=1) state.oppLineups=generateRatingOrders(c);
+  renderLineups(); scheduleSave();
+}
+/* 相手名簿が変わったとき: 自動モード中なら作り直し、常にチップ表示を更新 */
+function refreshOppOrders(){
+  if(state.autoCount>=1) state.oppLineups=generateRatingOrders(state.autoCount);
+  renderLineups();
+}
+
+function applyUi(ui){
+  const g=id=>document.getElementById(id);
+  if(g("model")) g("model").value = ui.model || "81dojo";
+  if(g("sigma")) g("sigma").value = (ui.sigma!=null) ? ui.sigma : 285;
+  if(g("objective")) g("objective").value = ui.objective || "team_win";
+  if(g("topN")) g("topN").value = (ui.topN!=null) ? ui.topN : 5;
+  if(g("sigmaField")) g("sigmaField").style.display = (ui.model==="elo") ? "none" : "";
+  state.autoCount = ui.autoCount || 0;          // 復元時は再生成せず保存済みlineupsを尊重
+  if(g("autoCount")) g("autoCount").value = String(state.autoCount);
+}
+function loadConfig(cfg){
+  state.teamSize = cfg.team_size || 7;
+  state.our = cfg.our_roster.map(p=>({name:p.name,rating:+p.rating}));
+  state.opp = cfg.opp_roster.map(p=>({name:p.name,rating:+p.rating}));
+  const idxByName = Object.fromEntries(state.opp.map((p,i)=>[p.name,i]));
+  state.oppLineups = cfg.opp_lineups.map(l=>{
+    const sel = new Array(state.opp.length).fill(false);
+    l.players.forEach(nm=>{ if(nm in idxByName) sel[idxByName[nm]]=true; });
+    return { prob:+l.prob, sel };
+  });
+  applyUi(cfg.ui || {});
+  renderAll();
+}
+
+/* ===== 状態の自動保存(localStorage) ===== */
+const LS_KEY="bankubari.state.v1";
+function currentConfig(){
+  return {
+    team_size: state.teamSize,
+    our_roster: state.our.map(p=>({name:p.name,rating:p.rating})),
+    opp_roster: state.opp.map(p=>({name:p.name,rating:p.rating})),
+    opp_lineups: state.oppLineups.map(l=>({prob:l.prob,
+      players:[...l.sel.keys()].filter(i=>l.sel[i]).map(i=>state.opp[i].name)})),
+    ui: { model:document.getElementById("model").value,
+      sigma:+document.getElementById("sigma").value||285,
+      objective:document.getElementById("objective").value,
+      topN:+document.getElementById("topN").value||5,
+      autoCount:state.autoCount }
+  };
+}
+let saveTimer=null, flashTimer=null;
+function saveState(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(currentConfig())); flashSaved(); }catch(e){} }
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveState,400); }
+function loadPersisted(){ try{ const s=localStorage.getItem(LS_KEY); return s?JSON.parse(s):null; }catch(e){ return null; } }
+function flashSaved(){ const el=document.getElementById("saveStatus"); if(!el) return;
+  el.textContent="自動保存 ✓"; el.style.opacity="1";
+  clearTimeout(flashTimer); flashTimer=setTimeout(()=>{ el.style.opacity=".45"; },1200); }
+
+/* ========= 描画: 名簿 ========= */
+/* 名簿位置posIndex(0起点)の選手が立てる盤の範囲[lo,hi] (名簿N人・団体K人制) */
+function boardRange(posIndex, N, K){
+  const p=posIndex+1;
+  return [Math.max(1, p-(N-K)), Math.min(p, K)];
+}
+function stripHtml(lo, hi, K){
+  let cells="";
+  for(let b=1;b<=K;b++) cells+=`<span class="cell${(b>=lo&&b<=hi)?" on":""}"></span>`;
+  const lab = (lo===hi) ? `盤${lo}固定` : `盤${lo}–${hi}`;
+  return `<div class="strip">${cells}<span class="lab">${lab}</span></div>`;
+}
+function renderRoster(bodyId, arr){
+  const tb=document.getElementById(bodyId); tb.innerHTML="";
+  const isOur = bodyId==="ourBody";
+  const N=arr.length, K=state.teamSize;
+  arr.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    if(isOur){
+      const [lo,hi]=boardRange(i,N,K);
+      tr.innerHTML=`<td class="mv"><button data-up ${i===0?"disabled":""}>▲</button><button data-dn ${i===N-1?"disabled":""}>▼</button></td>
+        <td class="n">${i+1}</td>
+        <td><input class="name" value="${escapeAttr(p.name)}"></td>
+        <td><input class="rate mono" type="number" value="${p.rating}"></td>
+        <td class="rng">${stripHtml(lo,hi,K)}</td>`;
+    } else {
+      tr.innerHTML=`<td class="n">${i+1}</td>
+        <td><input class="name" value="${escapeAttr(p.name)}"></td>
+        <td><input class="rate mono" type="number" value="${p.rating}"></td>`;
+    }
+    const nameI=tr.querySelector("input.name"), rateI=tr.querySelector("input.rate");
+    nameI.addEventListener("input",e=>{ p.name=e.target.value; if(!isOur) refreshOppOrders(); scheduleSave(); });
+    rateI.addEventListener("input",e=>{ p.rating=+e.target.value; if(!isOur) refreshOppOrders(); scheduleSave(); });
+    if(isOur){
+      const up=tr.querySelector("[data-up]"), dn=tr.querySelector("[data-dn]");
+      if(up) up.addEventListener("click",()=>moveOur(i,-1));
+      if(dn) dn.addEventListener("click",()=>moveOur(i,+1));
+    }
+    tb.appendChild(tr);
+  });
+}
+/* ▲▼で自チーム名簿の並びを入れ替え(隣接スワップ) */
+function moveOur(i,dir){
+  const j=i+dir; if(j<0||j>=state.our.length) return;
+  const t=state.our[i]; state.our[i]=state.our[j]; state.our[j]=t;
+  renderRoster("ourBody", state.our); saveState();
+  if(document.getElementById("results").style.display==="block") run();
+}
+/* レート降順に整列（読みやすさ＋素の既定を安全に。最適化結果は並びに依らない） */
+function sortOurDesc(){
+  state.our.sort((a,b)=>b.rating-a.rating);
+  renderRoster("ourBody", state.our); saveState();
+  document.getElementById("optNote").style.color="var(--dim)";
+  document.getElementById("optNote").textContent="レート降順に整列しました。読みやすく、素の上位7人が強い順の安全な既定形になります。";
+  if(document.getElementById("results").style.display==="block") run();
+}
+/* 交互配置(強・弱・強・弱…)に整列。上位K人と控えを交互に挟む。
+   ※勝率はレート降順と同点(測定済み)。手で組み替えやすくするための並びで、勝率のためではない。 */
+function altArrange(){
+  const K=state.teamSize;
+  const sorted=[...state.our].sort((a,b)=>b.rating-a.rating);
+  const mains=sorted.slice(0,K), bench=sorted.slice(K);
+  const out=[], L=Math.max(mains.length,bench.length);
+  for(let i=0;i<L;i++){ if(i<mains.length) out.push(mains[i]); if(i<bench.length) out.push(bench[i]); }
+  state.our=out; renderRoster("ourBody", state.our); saveState();
+  document.getElementById("optNote").style.color="var(--dim)";
+  document.getElementById("optNote").textContent=
+    "上位"+K+"人と控えを交互に配置しました（手で組み替えやすい並び）。勝率はレート降順と同じ（測定済み）で、操作性のための配置です。";
+  if(document.getElementById("results").style.display==="block") run();
+}
+/* 今表示中の相手に合わせて名簿順を最適化（ペアスワップ山登り）。
+   ※相手ごとに符号が変わる小さな差(実測 平均0.02pt・最大〜2pt)を取りにいくもので、
+     その相手への過剰適合。シーズン全体に強い並びではない。 */
+function optimizeArrangement(){
+  const note=document.getElementById("optNote");
+  const {errs, goodLus, probSum}=validate();
+  if(errs.length){ note.style.color="var(--shu)"; note.textContent="⚠ "+errs.join(" / "); return; }
+  const btn=document.getElementById("optArrBtn");
+  btn.disabled=true; note.style.color="var(--muted)"; note.textContent="計算中…";
+  setTimeout(()=>{
+    const st=currentSettings(), key=st.objective==="team_win"?"tw":"eb";
+    const ts=state.teamSize, N=state.our.length, need=Math.floor(ts/2)+1;
+    const lus=goodLus.map(l=>{ const idxs=[...l.sel.keys()].filter(i=>l.sel[i]);
+      return { w:l.prob/probSum, ratings:idxs.map(i=>state.opp[i].rating) }; });
+    const ALL=[...combos(N,ts)];
+    const val=(order)=>{ const rr=order.map(p=>p.rating); let best=-1;
+      for(const sel of ALL){ let acc=0;
+        for(const lu of lus){ const ps=sel.map((idx,b)=>winprob(rr[idx],lu.ratings[b],st.model,st.sigma,st.scale));
+          acc += lu.w*(key==="tw"?probAtLeast(ps,need):ps.reduce((a,b)=>a+b,0)); }
+        if(acc>best) best=acc; }
+      return best; };
+    let cur=[...state.our].sort((a,b)=>b.rating-a.rating), cv=val(cur); const sv=cv;
+    let improved=true, guard=0;
+    while(improved && guard++<60){ improved=false;
+      for(let i=0;i<N && !improved;i++) for(let j=i+1;j<N;j++){
+        const c=cur.slice(); const t=c[i]; c[i]=c[j]; c[j]=t;
+        const v=val(c);
+        if(v>cv+1e-9){ cur=c; cv=v; improved=true; break; } } }
+    state.our=cur; renderRoster("ourBody",state.our); saveState();
+    const unit=key==="tw"?"%":"盤", gain=(cv-sv)*(key==="tw"?100:1);
+    note.style.color="var(--dim)";
+    note.textContent=`相手に合わせて配置最適化: レート降順比 ${gain>=0?"+":""}${gain.toFixed(2)}${unit}。※今表示中の相手への過剰適合です（他の相手には最適とは限りません）。`;
+    btn.disabled=false;
+    if(document.getElementById("results").style.display==="block") run();
+  }, 20);
+}
+function escapeAttr(s){ return String(s).replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+
+/* ========= 描画: 相手オーダー ========= */
+function renderLineups(){
+  const wrap=document.getElementById("luList"); wrap.innerHTML="";
+  state.oppLineups.forEach((lu,li)=>{
+    const count = lu.sel.filter(Boolean).length;
+    const full = count>=state.teamSize;
+    const card=document.createElement("div"); card.className="lu";
+    const chips = state.opp.map((p,pi)=>{
+      const on=lu.sel[pi];
+      const cls = "chip"+(on?" on":"")+(!on&&full?" full":"");
+      return `<span class="${cls}" data-li="${li}" data-pi="${pi}">${escapeAttr(p.name)}<span class="r">${p.rating}</span></span>`;
+    }).join("");
+    card.innerHTML=`
+      <div class="lu-head">
+        <span class="ttl">相手案 ${li+1}</span>
+        <label class="muted" style="font-size:11px">出現確率</label>
+        <input class="prob mono" type="number" step="0.01" min="0" value="${lu.prob}" data-li="${li}">
+        <span class="lu-count ${count===state.teamSize?'good':'bad'}">${count}/${state.teamSize}</span>
+        <button class="rm ghost" data-rm="${li}">削除</button>
+      </div>
+      <div class="chips">${chips}</div>`;
+    wrap.appendChild(card);
+  });
+  wrap.querySelectorAll(".chip").forEach(c=>c.addEventListener("click",()=>{
+    if(c.classList.contains("full")) return;
+    dropAuto();
+    const li=+c.dataset.li, pi=+c.dataset.pi, lu=state.oppLineups[li];
+    lu.sel[pi]=!lu.sel[pi]; renderLineups(); scheduleSave();
+  }));
+  wrap.querySelectorAll(".prob").forEach(inp=>inp.addEventListener("input",e=>{
+    dropAuto();
+    state.oppLineups[+e.target.dataset.li].prob=+e.target.value; scheduleSave();
+  }));
+  wrap.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{
+    dropAuto();
+    state.oppLineups.splice(+b.dataset.rm,1); renderLineups(); scheduleSave();
+  }));
+}
+
+function renderAll(){
+  renderRoster("ourBody", state.our);
+  renderRoster("oppBody", state.opp);
+  renderLineups();
+}
+
+/* ========= 最適化 ========= */
+function currentSettings(){
+  return {
+    model:document.getElementById("model").value,
+    sigma:+document.getElementById("sigma").value||285,
+    scale:400,
+    objective:document.getElementById("objective").value,
+    topN:Math.max(1,+document.getElementById("topN").value||5)
+  };
+}
+function validate(){
+  const errs=[];
+  const ts=state.teamSize;
+  if(state.our.length<ts) errs.push("自チームの人数が足りません");
+  const goodLus = state.oppLineups.filter(l=>l.sel.filter(Boolean).length===ts);
+  if(goodLus.length===0) errs.push(`相手オーダーを${ts}人ちょうどで最低1つ作ってください`);
+  const probSum = goodLus.reduce((s,l)=>s+(l.prob||0),0);
+  if(goodLus.length && probSum<=0) errs.push("出現確率の合計が0です");
+  return {errs, goodLus, probSum};
+}
+function evalLineup(ratings, lus, st){
+  const ts=state.teamSize, need=Math.floor(ts/2)+1;
+  let tw=0,eb=0,worst=1,per=[];
+  for(const lu of lus){
+    const ps=ratings.map((r,b)=>winprob(r,lu.ratings[b],st.model,st.sigma,st.scale));
+    const t=probAtLeast(ps,need), e=ps.reduce((a,b)=>a+b,0);
+    tw+=lu.w*t; eb+=lu.w*e; worst=Math.min(worst,t);
+    per.push({w:lu.w, t, e, ps, names:lu.names, ratings:lu.ratings});
+  }
+  return {tw,eb,worst,per};
+}
+function run(){
+  const warn=document.getElementById("warn");
+  const {errs, goodLus, probSum}=validate();
+  if(errs.length){ warn.textContent="⚠ "+errs.join(" / "); document.getElementById("results").style.display="none"; return; }
+  warn.textContent="";
+  const st=currentSettings();
+  const ts=state.teamSize;
+  const lus = goodLus.map(l=>{
+    const idxs=[...l.sel.keys()].filter(i=>l.sel[i]);
+    return { w:l.prob/probSum, names:idxs.map(i=>state.opp[i].name), ratings:idxs.map(i=>state.opp[i].rating) };
+  });
+  const key = st.objective==="team_win" ? "tw" : "eb";
+
+  let results=[];
+  for(const idx of combos(state.our.length, ts)){
+    const ratings=idx.map(i=>state.our[i].rating);
+    const ev=evalLineup(ratings, lus, st);
+    results.push({score:ev[key], idx, ev});
+  }
+  results.sort((a,b)=>b.score-a.score);
+
+  // 最強7人ベースライン
+  const strong=[...state.our.keys()].sort((a,b)=>state.our[b].rating-state.our[a].rating)
+    .slice(0,ts).sort((a,b)=>a-b);
+  const baseEv=evalLineup(strong.map(i=>state.our[i].rating), lus, st);
+  renderResults(results, st, key, strong, baseEv);
+}
+
+/* ========= 結果描画 ========= */
+function pct(x){ return (x*100).toFixed(1)+"%"; }
+
+let LAST=null;
+function renderResults(results, st, key, strongIdx, baseEv){
+  document.getElementById("results").style.display="block";
+  // 最有力の相手案(出現確率が最大)のindex。並び順は全評価で共通。
+  let topOppIndex=0; const per0=baseEv.per;
+  for(let i=1;i<per0.length;i++) if(per0[i].w>per0[topOppIndex].w) topOppIndex=i;
+  LAST={results, st, key, strongIdx, baseEv, topOppIndex};
+
+  // 候補ランキング(クリックで詳細切替)
+  const cards=document.getElementById("rankCards"); cards.innerHTML="";
+  results.slice(0, st.topN).forEach((r,ri)=>{
+    const ord=r.idx.map((i,b)=>`${b+1}${state.our[i].name}`).join("・");
+    const c=document.createElement("div"); c.className="rank"+(ri===0?" top":"");
+    c.dataset.rank=ri;
+    c.innerHTML=`<div class="no">${ri+1}</div>
+      <div class="ord"><b>${escapeAttr(ord)}</b></div>
+      <div class="stat"><span class="big">${pct(r.ev.tw)}</span>
+        <span class="muted"> 勝率</span><br>
+        <span class="muted">期待 ${r.ev.eb.toFixed(2)}盤 / 最悪 ${pct(r.ev.worst)}</span></div>`;
+    c.addEventListener("click",()=>showDetail(ri));
+    cards.appendChild(c);
+  });
+
+  showDetail(0);
+}
+
+/* クリックされた(または既定=第1位の)候補について、形勢バー・デルタ・
+   日本語説明・駒タイル・相手別内訳をまとめて描き替える */
+function showDetail(rankIndex){
+  if(!LAST) return;
+  const {results, key, baseEv, topOppIndex}=LAST;
+  const result=results[rankIndex]; if(!result) return;
+  const ev=result.ev, teamWin=ev.tw;
+
+  document.querySelectorAll("#rankCards .rank").forEach(c=>
+    c.classList.toggle("active", +c.dataset.rank===rankIndex));
+
+  // 形勢バー
+  const selfEl=document.getElementById("barSelf"), oppEl=document.getElementById("barOpp");
+  selfEl.style.width=(teamWin*100).toFixed(1)+"%";
+  selfEl.textContent=(teamWin*100).toFixed(1)+"%";
+  oppEl.textContent=((1-teamWin)*100).toFixed(1)+"%";
+
+  // デルタ(この編成 vs 最強7人)
+  const unit = key==="tw" ? "%" : "盤";
+  const thisVal = key==="tw" ? ev.tw*100 : ev.eb;
+  const baseVal = key==="tw" ? baseEv.tw*100 : baseEv.eb;
+  const gain = thisVal-baseVal;
+  document.getElementById("deltaLine").innerHTML =
+    `最強7人 <span class="mono">${baseVal.toFixed(1)}${unit}</span> → 第${rankIndex+1}位 `+
+    `<span class="mono">${thisVal.toFixed(1)}${unit}</span> <b>(${gain>=0?"+":""}${gain.toFixed(1)}${unit})</b>`;
+
+  // どう編成を変えたか(日本語説明)
+  document.getElementById("swapNote").innerHTML = explainComposition(result);
+
+  // 駒タイル(最有力の相手案に対する盤別)
+  const psTop=ev.per[topOppIndex].ps;
+  const row=document.getElementById("boardRow"); row.innerHTML="";
+  result.idx.forEach((i,b)=>{
+    const wp=psTop[b];
+    const d=document.createElement("div"); d.className="koma";
+    d.innerHTML=`<div class="pos">${b+1}将</div>
+      <div class="nm">${escapeAttr(state.our[i].name)}</div>
+      <div class="rt">${state.our[i].rating}</div>
+      <div class="wp">${(wp*100).toFixed(0)}%</div>
+      <div class="bar"><i style="width:${(wp*100).toFixed(0)}%"></i></div>`;
+    row.appendChild(d);
+  });
+
+  // 相手案ごとの内訳
+  const brk=document.getElementById("brkBody"); brk.innerHTML="";
+  ev.per.forEach((po,pi)=>{
+    const h=document.createElement("div"); h.className="opphdr";
+    h.textContent=`相手案 ${pi+1}（出現 ${(po.w*100).toFixed(0)}%）— チーム勝率 ${pct(po.t)} / 期待 ${po.e.toFixed(2)}盤`;
+    brk.appendChild(h);
+    const tbl=document.createElement("table");
+    tbl.innerHTML="<tr><th>盤</th><th>自</th><th>相手</th><th style='text-align:right'>勝率</th></tr>"+
+      result.idx.map((i,b)=>`<tr><td>${b+1}将</td>
+        <td>${escapeAttr(state.our[i].name)} <span class="muted mono">${state.our[i].rating}</span></td>
+        <td>${escapeAttr(po.names[b])} <span class="muted mono">${po.ratings[b]}</span></td>
+        <td class="wp">${(po.ps[b]*100).toFixed(0)}%</td></tr>`).join("");
+    brk.appendChild(tbl);
+  });
+}
+
+/* 「最強7人からどう編成を変えたか」を日本語で説明 */
+function explainComposition(result){
+  const {strongIdx, key, baseEv, topOppIndex}=LAST;
+  const unit = key==="tw" ? "%" : "盤";
+  const bv = key==="tw" ? baseEv.tw*100 : baseEv.eb;
+  const tv = key==="tw" ? result.ev.tw*100 : result.ev.eb;
+  const gain = tv-bv, gtxt=`${gain>=0?"+":""}${gain.toFixed(1)}${unit}`;
+
+  if(JSON.stringify(result.idx)===JSON.stringify(strongIdx)){
+    return `この編成はレート上位7人そのものです。名簿の並びがそのまま最善で、入れ替えの余地はありません（最強7人比 +0.0${unit}）。`;
+  }
+  const outN=strongIdx.filter(i=>!result.idx.includes(i)).map(i=>escapeAttr(state.our[i].name));
+  const inN =result.idx.filter(i=>!strongIdx.includes(i)).map(i=>escapeAttr(state.our[i].name));
+
+  // 最有力の相手案での盤別勝率デルタ(この編成 vs 最強7人)
+  const basePs=baseEv.per[topOppIndex].ps, thisPs=result.ev.per[topOppIndex].ps, oppNames=result.ev.per[topOppIndex].names;
+  let bBest={d:0,b:-1}, bWorst={d:0,b:-1};
+  for(let b=0;b<thisPs.length;b++){ const d=thisPs[b]-basePs[b];
+    if(d>bBest.d) bBest={d,b}; if(d<bWorst.d) bWorst={d,b}; }
+  let eff="";
+  if(bBest.b>=0){ const b=bBest.b, pi=result.idx[b];
+    eff += `${b+1}将で ${escapeAttr(state.our[pi].name)} を ${escapeAttr(oppNames[b])} にぶつけて勝率 ${(thisPs[b]*100).toFixed(0)}%（+${(bBest.d*100).toFixed(0)}pt）`; }
+  if(bWorst.b>=0){ eff += `${eff?"、その代わり ":""}${bWorst.b+1}将は ${(bWorst.d*100).toFixed(0)}pt`; }
+  const effClause = eff
+    ? `名簿順は動かせないため、${outN.join("・")}を抜くと下位が1枚ずつ繰り上がり、${eff}となります。`
+    : `${outN.join("・")}を抜いて並びを調整しています。`;
+  return `レート上位7人から <b>${outN.join("・")}</b> を外し <b>${inN.join("・")}</b> を採用。${effClause} 最有力の相手案に対し、チーム勝率は最強7人比 <b>${gtxt}</b>。`;
+}
+
+/* ========= 入出力・イベント ========= */
+function exportJson(){
+  const blob=new Blob([JSON.stringify(currentConfig(),null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="team_config.json"; a.click(); URL.revokeObjectURL(a.href);
+}
+document.getElementById("exportJson").addEventListener("click",exportJson);
+document.getElementById("importBtn").addEventListener("click",()=>document.getElementById("importFile").click());
+document.getElementById("importFile").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ try{ loadConfig(JSON.parse(rd.result)); document.getElementById("warn").textContent=""; saveState(); }
+    catch(err){ document.getElementById("warn").textContent="⚠ JSONの読み込みに失敗: "+err.message; } };
+  rd.readAsText(f);
+});
+function dropAuto(){ if(state.autoCount!==0){ state.autoCount=0;
+  const ac=document.getElementById("autoCount"); if(ac) ac.value="0"; } }
+
+document.getElementById("autoCount").addEventListener("change",e=>setAutoCount(+e.target.value));
+document.getElementById("sortDescBtn").addEventListener("click",sortOurDesc);
+document.getElementById("altBtn").addEventListener("click",altArrange);
+document.getElementById("optArrBtn").addEventListener("click",optimizeArrangement);
+
+/* 相手名簿の並びをランダムに入れ替え(Fisher-Yates)。
+   想定オーダーは追随: 自動なら作り直し、手動なら同じ選手を新しい並び順で保持。 */
+function shuffleOpp(){
+  const manual = state.oppLineups.map(l=>({
+    prob:l.prob,
+    names:[...l.sel.keys()].filter(i=>l.sel[i]).map(i=>state.opp[i].name)
+  }));
+  for(let i=state.opp.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1));
+    const t=state.opp[i]; state.opp[i]=state.opp[j]; state.opp[j]=t; }
+  if(state.autoCount>=1){
+    state.oppLineups=generateRatingOrders(state.autoCount);
+  } else {
+    const idxByName=Object.fromEntries(state.opp.map((p,i)=>[p.name,i]));
+    state.oppLineups=manual.map(m=>{
+      const sel=new Array(state.opp.length).fill(false);
+      m.names.forEach(nm=>{ if(nm in idxByName) sel[idxByName[nm]]=true; });
+      return { prob:m.prob, sel };
+    });
+  }
+  renderRoster("oppBody", state.opp);
+  renderLineups();
+  saveState();
+  if(document.getElementById("results").style.display==="block") run();
+}
+document.getElementById("shuffleOppBtn").addEventListener("click",shuffleOpp);
+document.getElementById("loadSample").addEventListener("click",()=>{ loadConfig(structuredClone(SAMPLE)); saveState(); });
+document.getElementById("addLu").addEventListener("click",()=>{
+  if(state.oppLineups.length>=10){ document.getElementById("warn").textContent="⚠ 相手オーダーは最大10件です"; return; }
+  state.oppLineups.push({prob:0.1, sel:new Array(state.opp.length).fill(false)}); renderLineups(); scheduleSave();
+});
+document.getElementById("run").addEventListener("click",run);
+document.getElementById("model").addEventListener("change",e=>{
+  document.getElementById("sigmaField").style.display = e.target.value==="81dojo" ? "" : "none";
+  scheduleSave();
+});
+["sigma","objective","topN"].forEach(id=>
+  document.getElementById(id).addEventListener("input",scheduleSave));
+
+/* ===== 名前付き保存スロット ===== */
+const SLOTS_KEY="bankubari.slots.v1";
+function loadSlots(){ try{ return JSON.parse(localStorage.getItem(SLOTS_KEY))||{}; }catch(e){ return {}; } }
+function saveSlots(o){ try{ localStorage.setItem(SLOTS_KEY, JSON.stringify(o)); }catch(e){} }
+function renderSlotList(){
+  const slots=loadSlots(), sel=document.getElementById("slotList"), cur=sel.value;
+  const names=Object.keys(slots);
+  sel.innerHTML='<option value="">—</option>'+names.map(n=>`<option>${escapeAttr(n)}</option>`).join("");
+  if(cur && slots[cur]) sel.value=cur;
+}
+function slotSaveNow(){
+  const name=document.getElementById("slotName").value.trim(), msg=document.getElementById("slotMsg");
+  if(!name){ msg.style.color="var(--shu)"; msg.textContent="スロット名を入力してください"; return; }
+  const slots=loadSlots(); slots[name]=currentConfig(); saveSlots(slots); renderSlotList();
+  document.getElementById("slotList").value=name; document.getElementById("slotName").value="";
+  msg.style.color="var(--dim)"; msg.textContent=`「${name}」を保存しました（保存数 ${Object.keys(slots).length}）。`;
+}
+function slotLoadNow(){
+  const name=document.getElementById("slotList").value, msg=document.getElementById("slotMsg");
+  if(!name) return;
+  const slots=loadSlots(); if(slots[name]){ loadConfig(slots[name]); saveState();
+    msg.style.color="var(--dim)"; msg.textContent=`「${name}」を読み込みました。`; }
+}
+function slotDelNow(){
+  const name=document.getElementById("slotList").value, msg=document.getElementById("slotMsg");
+  if(!name) return;
+  const slots=loadSlots(); delete slots[name]; saveSlots(slots); renderSlotList();
+  msg.style.color="var(--dim)"; msg.textContent=`「${name}」を削除しました。`;
+}
+/* ===== 棋譜解析ページからの受け取り(共有localStorageキュー) ===== */
+const PENDING_KEY="bankubari.pendingRatings.v1";
+function importFromKifu(){
+  const msg=document.getElementById("slotMsg");
+  let queue=[];
+  try{ queue=JSON.parse(localStorage.getItem(PENDING_KEY))||[]; }catch(e){}
+  if(!queue.length){ msg.style.color="var(--muted)"; msg.textContent="棋譜解析からの受け取り待ちデータがありません（棋譜ページで『編成ツールへ送る』を押してください）。"; return; }
+  const map={}; queue.forEach(r=>{ if(r&&r.name) map[String(r.name).trim()]=Math.round(+r.rating); });
+  let n=0; const unmatched=[];
+  for(const nm in map){
+    let hit=false;
+    for(const p of state.our){ if(p.name===nm){ p.rating=map[nm]; n++; hit=true; } }
+    for(const p of state.opp){ if(p.name===nm){ p.rating=map[nm]; n++; hit=true; } }
+    if(!hit) unmatched.push(nm);
+  }
+  renderRoster("ourBody",state.our); renderRoster("oppBody",state.opp);
+  if(state.autoCount>=1){ state.oppLineups=generateRatingOrders(state.autoCount); renderLineups(); }
+  saveState();
+  if(document.getElementById("results").style.display==="block") run();
+  localStorage.removeItem(PENDING_KEY);
+  msg.style.color = n>0 ? "var(--ok)" : "var(--shu)";
+  msg.textContent = `${queue.length}件受信、${n}人のレートを更新` +
+    (unmatched.length ? `。名簿に無い名前は未反映: ${unmatched.join("、")}（先に名簿へ名前を入れてください）` : "。");
+}
+document.getElementById("importKifuBtn").addEventListener("click",importFromKifu);
+
+document.getElementById("slotSave").addEventListener("click",slotSaveNow);
+document.getElementById("slotLoad").addEventListener("click",slotLoadNow);
+document.getElementById("slotDel").addEventListener("click",slotDelNow);
+
+/* ===== レート貼り付け取り込み(名前一致でレート更新) ===== */
+function togglePaste(show){ document.getElementById("pasteBox").classList.toggle("hidden", !show); }
+document.getElementById("pasteBtn").addEventListener("click",()=>
+  togglePaste(document.getElementById("pasteBox").classList.contains("hidden")));
+document.getElementById("pasteClose").addEventListener("click",()=>togglePaste(false));
+document.getElementById("pasteApply").addEventListener("click",()=>{
+  const text=document.getElementById("pasteArea").value, msg=document.getElementById("pasteMsg");
+  const map={};
+  for(const line of text.split(/\r?\n/)){
+    const s=line.trim(); if(!s) continue;
+    const m=s.match(/^(.*?)[\s,\t]+(-?\d+(?:\.\d+)?)\s*$/);
+    if(m) map[m[1].trim()]=Math.round(+m[2]);
+  }
+  let n=0;
+  for(const p of state.our){ if(p.name in map){ p.rating=map[p.name]; n++; } }
+  for(const p of state.opp){ if(p.name in map){ p.rating=map[p.name]; n++; } }
+  renderRoster("ourBody",state.our); renderRoster("oppBody",state.opp);
+  if(state.autoCount>=1){ state.oppLineups=generateRatingOrders(state.autoCount); renderLineups(); }
+  saveState();
+  if(document.getElementById("results").style.display==="block") run();
+  msg.style.color = n>0 ? "var(--ok)" : "var(--shu)";
+  msg.textContent = `${Object.keys(map).length}件を解析、${n}人のレートを更新しました。`;
+});
+
+/* 初期化: 保存済みの状況があれば復元、無ければサンプル(壊れていたらサンプルに退避) */
+try { loadConfig(loadPersisted() || structuredClone(SAMPLE)); }
+catch(e){ loadConfig(structuredClone(SAMPLE)); }
+renderSlotList();
+</script>
