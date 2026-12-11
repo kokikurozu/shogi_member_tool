@@ -170,6 +170,16 @@
   .brk th,.brk td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
   .brk td.wp{font-family:var(--mono);text-align:right}
   .brk .opphdr{font-family:var(--mono);font-size:12px;color:var(--ai);margin:12px 0 4px}
+  .appear{margin-top:16px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px 14px}
+  .appear .sum{font-size:13px;line-height:1.7}
+  .appear .sum b{color:var(--gold);font-family:var(--mono)}
+  .appear .scn{font-family:var(--mono);font-size:12px;color:var(--muted);margin:8px 0 4px;line-height:1.8}
+  .appear table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 4px}
+  .appear th,.appear td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  .appear td.r{font-family:var(--mono);text-align:right}
+  .appear tr.flag td{color:var(--gold)}
+  .appear .meter{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-left:6px;overflow:hidden}
+  .appear .meter i{display:block;height:100%;background:var(--ai)}
   .hidden{display:none!important}
 </style>
 
@@ -266,6 +276,12 @@
         <button class="ghost" id="altBtn">交互配置に整列</button>
         <button class="ghost" id="optArrBtn">相手に合わせて配置を最適化</button>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+        <span style="font-size:11.5px;color:var(--muted)">相手に合わせない汎用名簿:</span>
+        <button class="ghost" id="genFlexBtn" title="色々な相手に対し、最善に近い選抜が多く残る並び">選択肢が多い</button>
+        <button class="ghost" id="genWidthBtn" title="上位の選手ほど立てる盤の範囲が広い中央に置く並び">主力の盤の幅</button>
+        <button class="ghost" id="genRobustBtn" title="色々な相手に対する平均勝率が最大の並び">平均して強い</button>
+      </div>
       <div id="optNote" style="margin-bottom:10px;color:var(--dim);font-size:11.5px"></div>
       <table class="roster">
         <thead><tr><th></th><th></th><th class="nm">選手</th><th>レート</th><th>立てる盤 1–7</th></tr></thead>
@@ -326,6 +342,10 @@
 
     <div class="eyebrow" style="margin-top:20px">候補オーダー — クリックで上の詳細を切替</div>
     <div class="cards" id="rankCards"></div>
+
+    <div class="eyebrow" style="margin-top:20px">最強7人以外の出現率 — 相手案ごとに最適を取った場合</div>
+    <div class="appear" id="appearBox"></div>
+
     <details class="brk" id="brkBox">
       <summary>相手案ごとの内訳を表示</summary>
       <div id="brkBody"></div>
@@ -575,6 +595,89 @@ function optimizeArrangement(){
     if(document.getElementById("results").style.display==="block") run();
   }, 20);
 }
+/* ========= 相手に合わせない汎用名簿（3種） =========
+   仮想の相手32チーム(固定乱数)を、自チームのレート分布(上位K人の平均・名簿全体の標準偏差)から作り、
+   名簿の並びを評価する。選抜はレート上位10人から選ぶものに限定(計算を軽くするため)。
+   - 選択肢が多い: 各相手で「最善−2pt以内(期待盤数なら−0.1盤以内)」の選抜数の平均を最大化
+   - 主力の盤の幅: レート上位ほど立てる盤の範囲が広い位置(中央)へ。並べ替えの不等式で貪欲が最適
+   - 平均して強い: 各相手で最適選抜を取った時の平均勝率(または期待盤数)を最大化
+   ※過去の実測どおり、並びによる勝率差は小さい。主に「当日の融通」を比べるための機能。 */
+function mulberry32(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function genericOpponents(M){
+  const K=state.teamSize, rs=state.our.map(p=>p.rating);
+  const top=[...rs].sort((a,b)=>b-a).slice(0,K), mean=top.reduce((a,b)=>a+b,0)/top.length;
+  const m0=rs.reduce((a,b)=>a+b,0)/rs.length;
+  const sd=Math.max(50, Math.sqrt(rs.reduce((a,b)=>a+(b-m0)*(b-m0),0)/rs.length));
+  const rnd=mulberry32(20261212), gauss=()=>{ const u=1-rnd(), v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  return Array.from({length:M},()=>Array.from({length:K},()=>Math.round(mean+sd*gauss())));
+}
+/* order(選手配列)を評価する関数を作る。戻り値 {robust, flex} */
+function makeGenericEvaluator(){
+  const st=currentSettings(), key=st.objective==="team_win"?"tw":"eb";
+  const K=state.teamSize, need=Math.floor(K/2)+1, players=state.our;
+  const cand=[...players].sort((a,b)=>b.rating-a.rating).slice(0,Math.min(players.length,K+3));
+  const subsets=[...combos(cand.length,K)].map(idx=>idx.map(i=>cand[i]));
+  const opps=genericOpponents(32);
+  // 勝率表: 選手 × 相手 × 盤
+  const P=new Map(); for(const pl of cand) P.set(pl, opps.map(o=>o.map(r=>winprob(pl.rating,r,st.model,st.sigma,st.scale))));
+  const eps = key==="tw" ? 0.02 : 0.1;
+  return order=>{
+    const pos=new Map(order.map((p,i)=>[p,i]));
+    const boards=subsets.map(sub=>[...sub].sort((a,b)=>pos.get(a)-pos.get(b)));
+    let robust=0, flex=0;
+    for(let o=0;o<opps.length;o++){
+      const vals=boards.map(bd=>{ const ps=bd.map((pl,b)=>P.get(pl)[o][b]);
+        return key==="tw" ? probAtLeast(ps,need) : ps.reduce((a,b)=>a+b,0); });
+      const best=Math.max(...vals);
+      robust+=best; flex+=vals.filter(v=>v>=best-eps).length;
+    }
+    return { robust:robust/opps.length, flex:flex/opps.length, unit:key==="tw"?"%":"盤", scale:key==="tw"?100:1 };
+  };
+}
+function hillClimb(start, score){
+  let cur=start.slice(), cv=score(cur), improved=true, guard=0;
+  while(improved && guard++<40){ improved=false;
+    for(let i=0;i<cur.length && !improved;i++) for(let j=i+1;j<cur.length;j++){
+      const c=cur.slice(); [c[i],c[j]]=[c[j],c[i]];
+      const v=score(c); if(v>cv+1e-9){ cur=c; cv=v; improved=true; break; } } }
+  return cur;
+}
+function widthArrange(){
+  const N=state.our.length, K=state.teamSize;
+  const width=p=>Math.min(K,p)-Math.max(1,p-(N-K))+1;          // p は1始まり
+  const slots=[...Array(N).keys()].map(i=>i+1)
+    .sort((a,b)=>width(b)-width(a) || Math.abs(a-(N+1)/2)-Math.abs(b-(N+1)/2) || a-b);
+  const sorted=[...state.our].sort((a,b)=>b.rating-a.rating), out=new Array(N);
+  slots.forEach((p,k)=>{ out[p-1]=sorted[k]; });
+  return out;
+}
+function genericArrange(kind){
+  const note=document.getElementById("optNote");
+  if(state.our.length<state.teamSize){ note.style.color="var(--shu)"; note.textContent="⚠ 名簿が足りません"; return; }
+  const btns=["genFlexBtn","genWidthBtn","genRobustBtn"].map(id=>document.getElementById(id));
+  btns.forEach(b=>b.disabled=true); note.style.color="var(--muted)"; note.textContent="計算中…";
+  setTimeout(()=>{
+    const ev=makeGenericEvaluator();
+    const desc=[...state.our].sort((a,b)=>b.rating-a.rating), base=ev(desc);
+    let out;
+    if(kind==="width") out=widthArrange();
+    else if(kind==="flex") out=hillClimb(desc, o=>{ const e=ev(o); return e.flex+e.robust*1e-3; });
+    else out=hillClimb(desc, o=>ev(o).robust);
+    const e=ev(out);
+    state.our=out; renderRoster("ourBody",state.our); saveState();
+    const g=(e.robust-base.robust)*e.scale;
+    const title={flex:"選択肢が多い並び",width:"主力の盤の幅が広い並び",robust:"平均して強い並び"}[kind];
+    note.style.color="var(--dim)";
+    note.textContent=`${title}に整列しました。仮想の相手32チームに対して（レート降順比）: `+
+      `平均${e.unit==="%"?"勝率":"期待盤数"} ${(e.robust*e.scale).toFixed(2)}${e.unit}（${g>=0?"+":""}${g.toFixed(2)}${e.unit}）／ `+
+      `最善に近い選抜 平均${e.flex.toFixed(1)}通り（降順 ${base.flex.toFixed(1)}通り）。`+
+      (kind==="width"?" 上位ほど中央（全盤に立てる位置）に置いています。":"");
+    btns.forEach(b=>b.disabled=false);
+    if(document.getElementById("results").style.display==="block") run();
+  },20);
+}
+
 function escapeAttr(s){ return String(s).replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
 
 /* ========= 描画: 相手オーダー ========= */
@@ -708,6 +811,44 @@ function renderResults(results, st, key, strongIdx, baseEv){
   });
 
   showDetail(0);
+  renderAppearance();
+}
+
+/* 最強7人以外の出現率:
+   相手案ごとに「その相手案だけに最適な選抜」を求め、それが最強7人と違う確率を
+   相手案の出現確率で加重して出す。あわせて選手ごとの出場率(同じく加重)も出す。
+   ※上の推奨オーダーは全相手案の加重平均で1つに決めたもので、これとは別の見方。 */
+function renderAppearance(){
+  const {results, key, strongIdx}=LAST;
+  const box=document.getElementById("appearBox");
+  const nScn=results[0].ev.per.length, N=state.our.length;
+  const strongKey=JSON.stringify(strongIdx);
+  const val=(r,pi)=> key==="tw" ? r.ev.per[pi].t : r.ev.per[pi].e;
+  const strongRes=results.find(r=>JSON.stringify(r.idx)===strongKey);
+  const appear=new Array(N).fill(0); let nonTop=0; const lines=[];
+  for(let pi=0;pi<nScn;pi++){
+    let best=strongRes;   // 同点なら最強7人を優先
+    for(const r of results) if(val(r,pi)>val(best,pi)+1e-9) best=r;
+    const w=best.ev.per[pi].w, isTop=JSON.stringify(best.idx)===strongKey;
+    best.idx.forEach(i=>{ appear[i]+=w; });
+    if(!isTop) nonTop+=w;
+    const outN=strongIdx.filter(i=>!best.idx.includes(i)).map(i=>escapeAttr(state.our[i].name));
+    const inN =best.idx.filter(i=>!strongIdx.includes(i)).map(i=>escapeAttr(state.our[i].name));
+    const g=(val(best,pi)-val(strongRes,pi))*(key==="tw"?100:1), unit=key==="tw"?"%":"盤";
+    lines.push(`相手案 ${pi+1}（出現 ${(w*100).toFixed(0)}%）: `+
+      (isTop ? "最強7人" : `${outN.join("・")} → ${inN.join("・")}（最強7人比 +${g.toFixed(1)}${unit}）`));
+  }
+  const rows=state.our.map((p,i)=>{
+    const inTop=strongIdx.includes(i), a=appear[i];
+    const flag=(!inTop && a>1e-9) || (inTop && a<1-1e-9);
+    return `<tr class="${flag?"flag":""}"><td>${escapeAttr(p.name)}</td><td class="r">${p.rating}</td>
+      <td>${inTop?"最強7人":"—"}</td>
+      <td class="r">${(a*100).toFixed(0)}%<span class="meter"><i style="width:${(a*100).toFixed(0)}%"></i></span></td></tr>`;
+  }).join("");
+  box.innerHTML=`<div class="sum">相手案ごとに最適な選抜を取ると、<b>最強7人以外を出すのが最適になる確率は ${(nonTop*100).toFixed(0)}%</b>（相手案の出現確率で加重）。</div>
+    <div class="scn">${lines.join("<br>")}</div>
+    <table><tr><th>選手</th><th style="text-align:right">レート</th><th>区分</th><th style="text-align:right">出場率</th></tr>${rows}</table>
+    <div style="margin-top:6px;font-size:11.5px;color:var(--dim);line-height:1.7">出場率＝その選手が「相手案ごとの最適選抜」に入る確率。色付きは最強7人なのに外れることがある／最強7人以外なのに出番がある選手。上の推奨オーダーは全相手案の平均で1つに決めたものです。</div>`;
 }
 
 /* クリックされた(または既定=第1位の)候補について、形勢バー・デルタ・
@@ -820,6 +961,9 @@ document.getElementById("autoCount").addEventListener("change",e=>setAutoCount(+
 document.getElementById("sortDescBtn").addEventListener("click",sortOurDesc);
 document.getElementById("altBtn").addEventListener("click",altArrange);
 document.getElementById("optArrBtn").addEventListener("click",optimizeArrangement);
+document.getElementById("genFlexBtn").addEventListener("click",()=>genericArrange("flex"));
+document.getElementById("genWidthBtn").addEventListener("click",()=>genericArrange("width"));
+document.getElementById("genRobustBtn").addEventListener("click",()=>genericArrange("robust"));
 
 /* 相手名簿の並びをランダムに入れ替え(Fisher-Yates)。
    想定オーダーは追随: 自動なら作り直し、手動なら同じ選手を新しい並び順で保持。 */
