@@ -18,7 +18,7 @@
 - 相手も同じ制約。双方同時提出だが、ツールは「相手の想定オーダー上位〜10通り＋確率」を仮定した best-response。
 - 盤 i は 自分の選抜i番目 対 相手の選抜i番目。勝敗は7盤中4勝でチーム勝ち。
 
-## 2. ファイル構成（公開パッケージ＝GitHub Pagesに置く6ファイル＋README）
+## 2. ファイル構成（GitHub Pagesに置くファイル＋README）
 すべてリポジトリ**直下（同一階層）**に置く。エンジンは自分と同じフォルダから wasm/worker を自動探索するため階層厳守。
 - `index.html` — 団体戦オーダー最適化（本体・入口）
 - `kifu.html` — 棋譜からレート推定（やねうら王WASMをブラウザ内実行）
@@ -26,6 +26,9 @@
 - `yaneuraou.material.js` — エンジン本体（Emscripten UMD, 約51KB）
 - `yaneuraou.material.wasm` — エンジンWASM（約577KB, **バイナリ**。コピペ厳禁、必ずファイルで）
 - `yaneuraou.material.worker.js` — pthreadワーカー（約3KB）
+- `yaneuraou.halfkp.noeval.js` / `.wasm` / `.worker.js` — NNUE版エンジン（既定）
+- `eval/nn.bin.gz` / `eval/gpl-3.0.txt` — 評価関数 tanuki-『Háo』と GPLv3 本文（`eval/` のみサブフォルダ。kifu.html が fetch する）
+- `.nojekyll` — Pages の Jekyll 処理を無効化
 - `README.md` — 公開手順・注意・ライセンス
 
 ### 別系統の Python版（第一部・ローカル用、ネイティブ水匠/やねうら王が必要）
@@ -50,7 +53,8 @@
 - 評価関数: **tanuki-『Háo』**（nodchip/tanuki- リリース `tanuki-.halfkp_256x2-32-32.2023-05-08`、GPLv3、64.2MB）。推奨 **FV_SCALE=20**。gzip で 29.5MB → `eval/nn.bin.gz` として配信し、ブラウザで `DecompressionStream` 展開。
 - 読み込み手順: `FS.writeFile("/nn.bin",buf)` → `usi` → `setoption EvalDir .` / `EvalFile nn.bin` / `FV_SCALE 20` → `isready` → readyok。
 - 速度実測（Chrome系, 16コア機）: 1スレッド約29万nps、4スレッド約126万nps（20万ノード≈0.17秒/局面）。
-- 内蔵ブラウザ枠では Service Worker 登録不可のため、coi経路は COOP/COEP ヘッダ付きローカルサーバで代替検証した（本番の coi 経由は未検証）。
+- 本番（GitHub Pages, https）で coi-serviceworker 経由の動作を確認済み（2026-12-12）: `crossOriginIsolated`=true、4スレッドで準備完了、25手の解析が約3.1秒。
+- ※ Service Worker は http の localhost（`127.0.0.1`）では内蔵ブラウザ枠で登録に失敗した。ローカル検証は COOP/COEP ヘッダ付きサーバで行う。
 - 評価ファイルのライセンス（重要）: **水匠は無償公開が水匠5で終了、以降は支援者頒布＝再配布不可**。自己ホスト配布なら **tanuki- 系（Hao/Li 等、再配布可）** を選び個別条件を確認。
 - material はそのまま配布可（やねうら王本体の一部＝GPL）。NNUE化で初めて評価ファイルのライセンスが効く。
 
@@ -91,21 +95,14 @@
 - 共有キュー localStorage `bankubari.pendingRatings.v1`（`[{name, rating}]`、同名は最新で上書き）。
 - kifu側「編成ツールへ送る」で push、index側「棋譜解析の結果を取り込む」で名前一致更新＋キュー消去。同一オリジン前提。検証済み。
 
-## 5. 現在のデプロイ状態と【未解決の問題】★最優先
-- リポジトリ: `kokikurozu/shogi_member_tool`。GitHub Pages 有効化済み（Deploy from a branch, main / root）。
-- URL: `https://kokikurozu.github.io/shogi_member_tool/`。index表示・81dojo棋譜読み込みまで動作確認済み。
-- **問題（2026-12-11 未解決）**: 棋譜ページで「エンジン読み込み失敗: SharedArrayBuffer is not defined」が継続。
-  - 対策として coi-serviceworker 追加 ＋ エンジン自己ホスト化（CDN→ローカル3ファイル）を実施、HTML2つも更新版に差し替えた「つもり」。
-  - だが DevTools の Sources に **`cdn.jsdelivr.net` が残り、coi/ローカルengineが見えない** → **古い版の kifu.html がまだデプロイされている**疑いが濃厚（差し替え漏れ or キャッシュ）。
-- **原因判明（2026-12-11）**: Pages のビルド（commit 9407747）が 2026-07-09 から `status: building` のまま停止し、古い版が配信され続けていた（`gh api repos/kokikurozu/shogi_member_tool/pages/builds` で確認）。リモートには新版が届いている。次の push で再ビルド。Jekyll 処理を避けるため `.nojekyll` を追加。
-- 以下は当初の切り分け手順（参考）:
-  1. ローカルリポジトリ `C:\Users\kokik\Downloads\shogi_member_tool` の `kifu.html` 先頭を確認。`cdn.jsdelivr` が残れば古い版 → 新版（`coi-serviceworker.min.js` と `yaneuraou.material.js` をローカル参照）に差し替え。
-  2. 6ファイルが全部リポジトリ直下にあるか（特に `.wasm` がバイナリで約577KBか）。`git add .` / `commit` / `push`。
-  3. デプロイ後、各ファイルURLが404にならないか確認。ブラウザで `crossOriginIsolated`（Console）が true か。false なら coi未適用（ハードリロード / SW unregister / Clear site data）。
-  4. Claude Code は Chrome ツール・ローカルgit・エンジンのローカルNodeテストが使えるので、この切り分けを直接実行できる。
+## 5. 現在のデプロイ状態（2026-12-12 解決済み）
+- リポジトリ: `kokikurozu/shogi_member_tool`。GitHub Pages 有効化済み（Deploy from a branch, main / root）。`.nojekyll` あり。
+- URL: `https://kokikurozu.github.io/shogi_member_tool/`。index・kifu とも動作確認済み。
+- **解決した問題**: 棋譜ページの「SharedArrayBuffer is not defined」。原因は commit 9407747 の Pages ビルドが失敗（`building` のまま停止）し、CDN参照の古い kifu.html が配信され続けていたこと。commit 2e23a52 の push で再ビルド成功、全ファイル200・バイナリ一致を確認。
+- 今後デプロイが反映されない時の確認: `gh api repos/kokikurozu/shogi_member_tool/pages/builds/latest` と Actions の「pages build and deployment」の結果を見る。ブラウザ側は Console で `crossOriginIsolated` が true か（false ならハードリロード / SW unregister / Clear site data）。
 
 ## 6. 次にやること（優先順）
-1. **デプロイ確認**（§5）。GitHub Pages 上の kifu.html が「エンジン準備完了（NNUE評価 tanuki-『Háo』・Nスレッド）」になること。
+1. ~~デプロイ確認~~ 済（§5）。
 2. ~~NNUE化~~ 済（§3「NNUE化」）。
 3. **較正**: floodgate 公開棋譜で「平均勝率損失 → レート」を回帰、暫定バンドを実レート換算に。
 4. （任意）複数相手スロットに対する名簿順探索（頑健な名簿）。今は過剰適合の単一相手最適化のみ。
