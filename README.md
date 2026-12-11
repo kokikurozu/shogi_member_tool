@@ -15,6 +15,16 @@
 
 2ページは同じサイト（同一オリジン）に置くことで連携します。
 
+### 棋譜解析に必要なファイル（すべてリポジトリ直下。`eval/` だけサブフォルダ）
+
+- `coi-serviceworker.min.js` — GitHub Pages で `SharedArrayBuffer`（マルチスレッド）を有効化
+- `yaneuraou.halfkp.noeval.js` / `.wasm` / `.worker.js` — NNUE版エンジン（既定）
+- `yaneuraou.material.js` / `.wasm` / `.worker.js` — 駒得評価版エンジン（軽量モード）
+- `eval/nn.bin.gz` — NNUE評価関数 tanuki-『Háo』（gzip 約29MB、展開後64MB）
+- `eval/gpl-3.0.txt` — 評価関数に同梱されていた GPLv3 本文
+
+※ npm の `@mizarjp/yaneuraou.halfkp` は実体が halfKPE9 ビルドで標準NNUEの `nn.bin` を読めません。`halfkp.noeval` を使うこと。
+
 ## 公開手順（GitHub Pages）
 
 1. リポジトリを作り、`index.html` と `kifu.html`（と本README）を置く。
@@ -31,21 +41,21 @@
 
 ## 棋譜解析の精度について（重要）
 
-- 現在は評価ファイル不要の **material 評価（駒得のみ）** で動作。リンクだけで動くことの実証用で、
-  位置的な悪手を見抜けないため **レート推定はまだ信頼できません**。
-- 実用精度には NNUE版 `@mizarjp/yaneuraou.halfkp` ＋ **再配布可の評価ファイル**（tanuki- 系など）への差し替えが必要。
+- 既定は **NNUE評価**（`@mizarjp/yaneuraou.halfkp.noeval` ＋ tanuki-『Háo』, FV_SCALE=20）。位置的な悪手も評価に反映されます。
+  初回のみ評価関数（約30MB）をダウンロードし、以降はブラウザのキャッシュを使います。
+- 画面上で **駒得評価（material）** に切り替え可能（軽量・動作確認用。レート推定には不向き）。
 - 勝率損失→実レートの換算には floodgate/24 での **較正** が必要（暫定レートは手で調整可）。
 
 ## 速度（任意）
 
-- シングルスレッドWASMは追加設定なしで動作（GitHub Pagesでも可）。
-- マルチスレッドで高速化するには `COOP/COEP` ヘッダが必要で、GitHub Pages では設定不可。
-  速度が要るなら Cloudflare Pages / Netlify 等（ヘッダ設定可）へ、または `coi-serviceworker` を追加。
+- エンジンは最大4スレッドで動作（20万ノード/局面で1局面あたり約0.2秒、PC環境による）。
+- マルチスレッドには `COOP/COEP` ヘッダが必要。GitHub Pages では設定できないため `coi-serviceworker` で代替しています。
 
 ## ライセンス
 
 - エンジン: やねうら王 WebAssembly版（`@mizarjp/yaneuraou.*`）は **GPLv3**。
   配布時はライセンス表記と、ソース（https://github.com/yaneurao/YaneuraOu ）への案内を添えること。
-- 評価ファイルを同梱する場合は、その評価ファイル個別の再配布条件を必ず確認すること
-  （水匠系は再配布不可・支援者頒布、tanuki- 系など再配布可のものを選ぶ）。
+- 評価関数: tanuki-『Háo』（標準NNUE halfkp_256x2-32-32）。配布元 https://github.com/nodchip/tanuki-/releases/tag/tanuki-.halfkp_256x2-32-32.2023-05-08 、
+  **GPLv3**（配布アーカイブに `gpl-3.0.txt` 同梱、リポジトリも GPL-3.0）。本リポジトリでは gzip 圧縮して `eval/nn.bin.gz` として再配布。
+- 評価関数を差し替える場合は、その評価関数個別の再配布条件を必ず確認すること（水匠系は再配布不可・支援者頒布）。
 - 非商用の部内利用を想定。一般公開・商用に広げる場合は各条項を再確認のこと。

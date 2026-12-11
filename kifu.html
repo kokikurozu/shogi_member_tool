@@ -1,13 +1,14 @@
 <!-- 棋譜からレート推定（ブラウザ完結・インストール不要）
-     やねうら王のWebAssembly版(@mizarjp/yaneuraou.*)をCDNから読み込んで、
+     やねうら王のWebAssembly版(@mizarjp/yaneuraou.*)を同じフォルダから読み込んで、
      棋譜(KIF)を各局面エンジン評価し、勝率損失・悪手率からレートを推定する。
-     ※現在は評価ファイル不要の material 評価で動作（プラミング実証・軽量）。
-       実用精度にはNNUE版(halfkp)＋評価ファイルが必要（下部の注記参照）。 -->
+     既定は NNUE版(@mizarjp/yaneuraou.halfkp.noeval) ＋ 評価関数 tanuki-『Háo』(eval/nn.bin.gz, GPLv3)。
+     軽量モードとして評価ファイル不要の material 評価も選べる。
+     ※npmの @mizarjp/yaneuraou.halfkp は実体が halfKPE9 ビルドで標準HalfKPの nn.bin を読めない。
+       必ず halfkp.noeval を使うこと（2026-12 検証）。 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>棋譜からレート推定</title>
 <script src="coi-serviceworker.min.js"></script>
-<script src="yaneuraou.material.js"></script>
 <style>
   :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
     --muted:#8C97A8;--dim:#5C6674;--shu:#E24B3A;--ai:#5B79CC;--ok:#3FB27F;--gold:#C9A24B;
@@ -47,7 +48,14 @@
   <div class="tag">棋譜(KIF)を貼るだけ。やねうら王のWebAssembly版をブラウザ内で回して、指し手の質からレートを推定します。インストール不要。　<a href="index.html">団体戦オーダーツールへ →</a></div>
 
   <div class="panel">
-    <span id="engStatus" class="status load">エンジン読み込み中…</span>
+    <div class="row" style="margin-top:0;align-items:center">
+      <select id="engMode">
+        <option value="nnue" selected>NNUE評価（tanuki-『Háo』・推奨）</option>
+        <option value="material">駒得評価（material・軽量／お試し）</option>
+      </select>
+      <span id="engStatus" class="status load">エンジン読み込み中…</span>
+    </div>
+    <div class="note" id="engNote">NNUE評価は初回のみ評価関数（約30MB）をダウンロードします。2回目以降はブラウザのキャッシュが使われます。</div>
     <div style="margin-top:14px">
       <label class="lb">棋譜(KIF形式) を貼り付け、またはファイルを選択</label>
       <textarea id="kifText" placeholder="手合割：平手&#10;先手：〇〇&#10;後手：△△&#10;   1 ７六歩(77)&#10;   2 ３四歩(33)&#10;   ..."></textarea>
@@ -80,16 +88,16 @@
       <div id="sendMsg" class="note"></div>
     </div>
     <div class="note">
-      <b>精度についての注意（重要）：</b>現在は評価ファイル不要の <code>material</code> 評価（駒得のみ）で動いています。これは「リンクを開くだけで動く」ことの実証用で、位置的な悪手を見抜けないため、レート推定はまだ信頼できません。
-      実用には NNUE版 <code>@mizarjp/yaneuraou.halfkp</code> ＋ 再配布可の評価ファイル（tanuki-系など、数十MB、要ホスティング）に差し替える必要があります。
-      さらに、勝率損失を81dojo等の実レートに換算するには floodgate/24 での較正データが要ります（上の推定レートは暫定なので、分かる場合は手で直して送ってください）。
+      <b>精度についての注意（重要）：</b>NNUE評価（推奨）なら位置的な悪手も評価に反映されます。駒得評価（material）は動作確認用で、レート推定には使わないでください。
+      ただし、勝率損失を81dojo等の実レートに換算する<b>較正はまだ未実施</b>です（floodgate/24 の棋譜で較正予定）。上の推定レートは暫定なので、分かる場合は手で直して送ってください。
     </div>
     <div class="note"><a href="index.html">← 団体戦オーダーツールへ戻る</a></div>
   </div>
 
   <div class="note">
-    エンジン: やねうら王 WebAssembly版（<code>@mizarjp/yaneuraou.material</code>, GPL）。Lishogi等でブラウザ内解析に使われている系統です。<br>
-    速度を上げるにはマルチスレッド化が有効ですが、それには <code>COOP/COEP</code> ヘッダが必要で、GitHub Pagesでは設定できません。速度が要るなら Cloudflare Pages / Netlify 等のヘッダ設定可能なホストを推奨します。
+    エンジン: やねうら王 WebAssembly版（<code>@mizarjp/yaneuraou.halfkp.noeval</code> / <code>@mizarjp/yaneuraou.material</code>, GPLv3）。ソース: <a href="https://github.com/yaneurao/YaneuraOu">yaneurao/YaneuraOu</a><br>
+    評価関数: tanuki-『Háo』（標準NNUE halfkp_256x2-32-32, 野田久順氏, <a href="https://github.com/nodchip/tanuki-/releases/tag/tanuki-.halfkp_256x2-32-32.2023-05-08">nodchip/tanuki-</a>, GPLv3, <a href="eval/gpl-3.0.txt">ライセンス本文</a>）。<br>
+    マルチスレッド（最大4）で動かすため <code>coi-serviceworker</code> で <code>SharedArrayBuffer</code> を有効化しています。
   </div>
 </div>
 
@@ -137,23 +145,82 @@ const bestScore=(usiMoves,nodes)=>new Promise(res=>{
 });
 
 const $=id=>document.getElementById(id);
-async function initEngine(){
+/* エンジン定義。js/wasm/worker は kifu.html と同じフォルダに置く(エンジンが自分の場所から探す) */
+const ENGINES={
+  nnue:{script:"yaneuraou.halfkp.noeval.js", factory:"YaneuraOu_HalfKP_noeval",
+        evalUrl:"eval/nn.bin.gz", label:"NNUE評価 tanuki-『Háo』", fvScale:20},
+  material:{script:"yaneuraou.material.js", factory:"YaneuraOu_Material", label:"material評価"},
+};
+const loadScript=src=>new Promise((res,rej)=>{
+  if(document.querySelector(`script[data-eng="${src}"]`)) return res();
+  const s=document.createElement("script"); s.src=src; s.dataset.eng=src;
+  s.onload=()=>res(); s.onerror=()=>rej(new Error(src+" が読み込めませんでした")); document.head.appendChild(s);
+});
+/* 評価関数(gzip)をダウンロード→展開。進捗は転送サイズで表示。
+   ホストが Content-Encoding で既に展開して返す場合もあるので、先頭が gzip マジック(1f 8b)の時だけ展開する */
+async function fetchEval(url,onProgress){
+  const r=await fetch(url);
+  if(!r.ok) throw new Error("評価関数の取得に失敗 ("+r.status+" "+url+")");
+  const total=+r.headers.get("content-length")||0; let got=0;
+  const counter=new TransformStream({transform(chunk,ctl){ got+=chunk.byteLength; onProgress(got,total); ctl.enqueue(chunk); }});
+  let buf=new Uint8Array(await new Response(r.body.pipeThrough(counter)).arrayBuffer());
+  if(buf[0]===0x1f && buf[1]===0x8b){
+    if(typeof DecompressionStream!=="function") throw new Error("このブラウザは gzip 展開(DecompressionStream)に未対応です。Chrome/Edge/Firefox/Safari の最新版を使ってください");
+    buf=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  }
+  return buf;
+}
+const MB=n=>(n/1048576).toFixed(1);
+let initSeq=0;
+async function initEngine(mode){
+  const seq=++initSeq, def=ENGINES[mode], st=$("engStatus");
+  const setSt=(cls,txt)=>{ if(seq===initSeq){ st.className="status "+cls; st.textContent=txt; } };
+  $("run").disabled=true;
+  if(engine){ try{ engine.terminate(); }catch(e){} engine=null; listeners=[]; }
   try{
-    if(typeof YaneuraOu_Material!=="function") throw new Error("エンジンのスクリプトが読み込めませんでした");
-    const eng=await YaneuraOu_Material();
+    if(!self.crossOriginIsolated){
+      // 初回訪問時は coi-serviceworker が登録後に自動で再読み込みする。少し待ってから判定
+      setSt("load","マルチスレッドを有効化中…（自動で再読み込みされます）");
+      await new Promise(r=>setTimeout(r,4000));
+      if(seq!==initSeq) return;
+    }
+    if(!self.crossOriginIsolated) throw new Error("SharedArrayBuffer が無効です（ページを再読み込みしてください。直らなければ Ctrl+Shift+R）");
+    setSt("load","エンジン読み込み中…");
+    await loadScript(def.script);
+    if(typeof self[def.factory]!=="function") throw new Error("エンジンのスクリプトが読み込めませんでした");
+    let evalBuf=null;
+    if(def.evalUrl){
+      evalBuf=await fetchEval(def.evalUrl,(g,t)=>setSt("load",`評価関数をダウンロード中… ${MB(g)}${t?" / "+MB(t):""} MB`));
+    }
+    if(seq!==initSeq) return;
+    setSt("load","エンジン起動中…");
+    const eng=await self[def.factory]();
+    if(seq!==initSeq){ eng.terminate(); return; }
     attach(eng);
+    if(evalBuf) eng.FS.writeFile("/nn.bin",evalBuf);
     send("usi"); await waitFor("usiok");
+    if(evalBuf){
+      send("setoption name EvalDir value .");
+      send("setoption name EvalFile value nn.bin");
+      send("setoption name FV_SCALE value "+def.fvScale);
+    }
+    const threads=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+    send("setoption name Threads value "+threads);
     send("setoption name USI_Hash value 128");
-    send("isready"); await waitFor("readyok");
+    send("setoption name PvInterval value 0");
+    send("isready");
+    const r=await Promise.race([waitFor("readyok"), waitFor("Error")]);
+    listeners=[]; // race で残った待ち受けを掃除
+    if(!r.startsWith("readyok")) throw new Error("評価関数の読み込みに失敗: "+r);
     send("usinewgame");
-    $("engStatus").className="status ok"; $("engStatus").textContent="エンジン準備完了（material評価）";
-    $("run").disabled=false;
+    setSt("ok",`エンジン準備完了（${def.label}・${threads}スレッド）`);
+    if(seq===initSeq) $("run").disabled=false;
   }catch(e){
-    $("engStatus").className="status err";
-    $("engStatus").textContent="エンジン読み込み失敗: "+e.message+"（ネットワーク/ホスト設定を確認）";
+    setSt("err","エンジン読み込み失敗: "+e.message);
   }
 }
-initEngine();
+$("engMode").addEventListener("change",e=>initEngine(e.target.value));
+initEngine($("engMode").value);
 
 $("kifFile").addEventListener("change",e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -167,7 +234,7 @@ $("run").addEventListener("click",async()=>{
   const msg=$("msg");
   if(moves.length<4){ msg.style.color="var(--shu)"; msg.textContent="手が短すぎるか、KIFを解析できませんでした（指し手行の形式を確認）。"; return; }
   msg.style.color="var(--dim)"; msg.textContent=moves.length+"手を解析します…";
-  $("run").disabled=true; $("bar").style.display="block"; $("result").style.display="none";
+  $("run").disabled=true; $("engMode").disabled=true; $("bar").style.display="block"; $("result").style.display="none";
   const nodes=+$("nodes").value;
 
   // 各局面を1回ずつ評価
@@ -186,7 +253,7 @@ $("run").addEventListener("click",async()=>{
     loss[i%2].push(l);
   }
   renderResult(loss);
-  $("run").disabled=false; $("bar").style.display="none";
+  $("run").disabled=false; $("engMode").disabled=false; $("bar").style.display="none";
   msg.textContent="解析完了。";
 });
 
