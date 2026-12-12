@@ -193,6 +193,9 @@
   .appear .meter{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-left:6px;overflow:hidden}
   .appear .meter i{display:block;height:100%;background:var(--ai)}
   .hidden{display:none!important}
+  .recrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}
+  .recrow input{width:200px}
+  .recrow .hint{font-size:12px;color:var(--dim)}
   details.adv>summary{display:none}
   .moreRanks{display:none}
 
@@ -227,6 +230,8 @@
     /* 候補は1件だけ出して、残りは折りたたみ */
     .cards.fold .rank:not(.active){display:none}
     .moreRanks{display:block;width:100%;margin-top:8px}
+    .recrow input{flex:1 1 140px;width:auto}
+    .recrow button{flex:1 1 auto}
     .panel{padding:12px}
     input,select{font-size:16px}               /* iOSの入力時ズームを防ぐ */
     button{padding:8px 12px}
@@ -413,6 +418,11 @@
       <h2>推奨オーダー</h2>
       <span class="delta" id="deltaLine"></span>
     </div>
+    <div class="recrow">
+      <input id="recMatch" type="text" placeholder="対戦名（例: A大 2回戦）">
+      <button class="ghost" id="recOrderBtn">表示中のオーダーをスプレッドシートに記録</button>
+      <span id="recMsg" class="hint"></span>
+    </div>
     <div class="swapnote" id="swapNote"></div>
 
     <div class="evalbar-wrap">
@@ -579,6 +589,10 @@ function currentConfig(){
 let saveTimer=null, flashTimer=null;
 function saveState(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(currentConfig())); flashSaved(); }catch(e){} }
 function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveState,400); }
+// 前回の続き: 最適化していたか・どの候補を見ていたか(開き直した時に結果まで戻す)
+const SESSION_KEY="bankubari.session.v1";
+function loadSession(){ try{ return JSON.parse(localStorage.getItem(SESSION_KEY))||{}; }catch(e){ return {}; } }
+function saveSession(patch){ try{ localStorage.setItem(SESSION_KEY, JSON.stringify({...loadSession(), ...patch})); }catch(e){} }
 function loadPersisted(){ try{ const s=localStorage.getItem(LS_KEY); return s?JSON.parse(s):null; }catch(e){ return null; } }
 function flashSaved(){ const el=document.getElementById("saveStatus"); if(!el) return;
   el.textContent="自動保存 ✓"; el.style.opacity="1";
@@ -915,11 +929,13 @@ function evalLineup(ratings, lus, st){
   }
   return {tw,eb,worst,per};
 }
-function run(){
+function run(opts){
+  const silent=!!(opts && opts.silent===true);   // 開き直した時の自動復元では記録しない
   const warn=document.getElementById("warn");
   const {errs, goodLus, probSum}=validate();
   if(errs.length){ warn.textContent="⚠ "+errs.join(" / "); document.getElementById("results").style.display="none";
-    window.logUsage&&logUsage("最適化（入力エラー）",{errs,config:currentConfig()},errs.join(" / ")); return; }
+    saveSession({ran:false});
+    if(!silent) window.logUsage&&logUsage("最適化（入力エラー）",{errs,config:currentConfig()},errs.join(" / ")); return; }
   warn.textContent="";
   const st=currentSettings();
   const ts=state.teamSize;
@@ -942,7 +958,8 @@ function run(){
     .slice(0,ts).sort((a,b)=>a-b);
   const baseEv=evalLineup(strong.map(i=>state.our[i].rating), lus, st);
   renderResults(results, st, key, strong, baseEv);
-  if(window.logUsage){
+  saveSession({ran:true, rank:0});
+  if(window.logUsage && !silent){
     const nm=idx=>idx.map(i=>state.our[i].name);
     const b=results[0].ev;
     logUsage("最適化",{
@@ -1040,6 +1057,7 @@ function showDetail(rankIndex){
   const {results, key, baseEv, topOppIndex}=LAST;
   const result=results[rankIndex]; if(!result) return;
   const ev=result.ev, teamWin=ev.tw;
+  LAST.rank=rankIndex; saveSession({rank:rankIndex});
 
   document.querySelectorAll("#rankCards .rank").forEach(c=>
     c.classList.toggle("active", +c.dataset.rank===rankIndex));
@@ -1192,6 +1210,23 @@ document.getElementById("addLu").addEventListener("click",()=>{
   state.oppLineups.push({prob:0.1, sel:new Array(state.opp.length).fill(false)}); renderLineups(); scheduleSave();
 });
 document.getElementById("run").addEventListener("click",run);
+// 表示中のオーダー(候補をクリックで切替えたものも含む)を、スプレッドシートの「オーダー記録」シートに残す
+document.getElementById("recOrderBtn").addEventListener("click",()=>{
+  const msg=document.getElementById("recMsg");
+  if(!LAST){ msg.style.color="var(--shu)"; msg.textContent="先に「最適化する」を押してください。"; return; }
+  if(!window.logUsage){ msg.style.color="var(--shu)"; msg.textContent="この環境では記録できません（Claudeアプリ版など）。"; return; }
+  const ri=LAST.rank||0, r=LAST.results[ri], st=currentSettings();
+  const match=document.getElementById("recMatch").value.trim();
+  const order=r.idx.map(i=>({name:state.our[i].name, rating:state.our[i].rating}));
+  const rec={ match, rank:ri+1, order, teamWin:+(r.ev.tw*100).toFixed(1), expectedBoards:+r.ev.eb.toFixed(2),
+    worst:+(r.ev.worst*100).toFixed(1), strongestTeamWin:+(LAST.baseEv.tw*100).toFixed(1),
+    lineups:state.oppLineups.length, model:st.model };
+  logUsage("オーダーを記録", {record:rec, config:currentConfig()},
+    `${match||"(対戦名なし)"}・${order.map((p,b)=>(b+1)+p.name).join(" ")}・勝率${rec.teamWin}%`);
+  msg.style.color="var(--ok)";
+  msg.textContent=`記録しました（${ri+1}位の候補${match?"・"+match:""}）。`;
+});
+
 // 利用記録: ボタン操作(押されたことだけ。最適化の中身は run() 側で記録)
 {
   const LABELS={sortDescBtn:"レート降順に整列",altBtn:"交互配置に整列",optArrBtn:"相手に合わせて配置を最適化",
@@ -1311,4 +1346,7 @@ document.getElementById("pasteApply").addEventListener("click",()=>{
 try { loadConfig(loadPersisted() || structuredClone(SAMPLE)); }
 catch(e){ loadConfig(structuredClone(SAMPLE)); }
 renderSlotList();
+// 前回最適化していたら、結果と見ていた候補まで戻す
+{ const ss=loadSession();
+  if(ss.ran){ try{ run({silent:true}); if(ss.rank>0 && LAST && LAST.results[ss.rank]) showDetail(ss.rank); }catch(e){} } }
 </script>

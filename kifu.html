@@ -269,6 +269,19 @@ async function initEngine(mode){
     window.logUsage&&logUsage("エンジン読み込み失敗",{mode,error:String(e.message),coi:!!self.crossOriginIsolated,cores:navigator.hardwareConcurrency||null},String(e.message));
   }
 }
+/* 前回の続き: 棋譜・選手名・設定・解析結果をこの端末に残し、開き直した時に戻す */
+const KIFU_KEY="bankubari.kifu.v1";
+function loadKifuSession(){ try{ return JSON.parse(localStorage.getItem(KIFU_KEY))||{}; }catch(e){ return {}; } }
+function saveKifuSession(patch){ try{ localStorage.setItem(KIFU_KEY, JSON.stringify({...loadKifuSession(), ...patch})); }catch(e){} }
+const KIFU_FIELDS=["kifText","playerName","nodes","side","engMode"];
+{ const ks=loadKifuSession();
+  for(const id of KIFU_FIELDS) if(ks[id]!=null && $(id)) $(id).value=ks[id];
+  for(const id of KIFU_FIELDS) $(id).addEventListener(id==="kifText"||id==="playerName"?"input":"change",
+    ()=>saveKifuSession({[id]:$(id).value}));
+  if(ks.loss && (ks.loss[0]||[]).length+(ks.loss[1]||[]).length>0){
+    try{ renderResult(ks.loss); $("msg").textContent="前回の解析結果を表示しています。"; }catch(e){}
+  }
+}
 $("engMode").addEventListener("change",e=>initEngine(e.target.value));
 initEngine($("engMode").value);
 
@@ -280,6 +293,7 @@ $("kifFile").addEventListener("change",e=>{
     try{ text=new TextDecoder("utf-8",{fatal:true}).decode(buf); }
     catch(e){ text=new TextDecoder("shift_jis").decode(buf); }
     $("kifText").value=text;   // TextDecoder は先頭のBOMを自動で除去する
+    saveKifuSession({kifText:text});
   });
 });
 
@@ -308,6 +322,7 @@ $("run").addEventListener("click",async()=>{
     loss[i%2].push(l);
   }
   renderResult(loss);
+  saveKifuSession({loss, kifText:$("kifText").value, playerName:$("playerName").value, nodes:$("nodes").value, side:$("side").value});
   if(window.logUsage){
     const res=[["先手",0],["後手",1]].filter(([,s])=>loss[s].length).map(([label,s])=>{
       const a=loss[s], avg=a.reduce((x,y)=>x+y,0)/a.length, bl=a.filter(l=>l>=0.2).length;
