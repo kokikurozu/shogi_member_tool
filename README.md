@@ -25,7 +25,13 @@
 
 ※ npm の `@mizarjp/yaneuraou.halfkp` は実体が halfKPE9 ビルドで標準NNUEの `nn.bin` を読めません。`halfkp.noeval` を使うこと。
 
-## 公開手順（GitHub Pages）
+## 公開手順（Netlify・現在の公開先）
+
+1. Netlify で「Import an existing project」→ GitHub → このリポジトリ（branch `main`、Build command・Publish directory は空欄）。
+2. `_headers` が COOP/COEP を付けるので、棋譜解析のマルチスレッドがそのまま動く。
+3. 公開URL: https://shogi-member-tool.netlify.app/ （push すると自動で更新）
+
+## 公開手順（GitHub Pages・旧）
 
 1. リポジトリを作り、`index.html` と `kifu.html`（と本README）を置く。
 2. リポジトリの Settings → Pages → Branch を `main` / `/root` にして保存。

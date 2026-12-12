@@ -1,0 +1,6 @@
+# Netlify 用のレスポンスヘッダ（GitHub Pages では無視される）
+# 棋譜解析のマルチスレッド(SharedArrayBuffer)に必要な COOP/COEP を全ページに付ける。
+# credentialless なので GoatCounter など外部スクリプトもそのまま読める。
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

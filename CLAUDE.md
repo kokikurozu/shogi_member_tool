@@ -124,7 +124,11 @@
 - 共有キュー localStorage `bankubari.pendingRatings.v1`（`[{name, rating}]`、同名は最新で上書き）。
 - kifu側「編成ツールへ送る」で push、index側「棋譜解析の結果を取り込む」で名前一致更新＋キュー消去。同一オリジン前提。検証済み。
 
-## 5. 現在のデプロイ状態（2026-12-12 解決済み）
+## 5. 現在のデプロイ状態
+- **2026-12-12 から公開先は Netlify**: `https://shogi-member-tool.netlify.app/`（プロジェクト名 shogi-member-tool、GitHub の main と連携し push で自動デプロイ、ビルドなし）。`_headers` で COOP/COEP(credentialless) を付与（coi-serviceworker は保険で残す）。目的は URL に GitHub アカウント名を出さないこと。index のリンクは Netlify の絶対URL。
+- 以下は GitHub Pages 時代の記録。
+
+## 5-旧. GitHub Pages のデプロイ状態（2026-12-12 解決済み）
 - リポジトリ: `kokikurozu/shogi_member_tool`。GitHub Pages 有効化済み（Deploy from a branch, main / root）。`.nojekyll` あり。
 - URL: `https://kokikurozu.github.io/shogi_member_tool/`。index・kifu とも動作確認済み。
 - **解決した問題**: 棋譜ページの「SharedArrayBuffer is not defined」。原因は commit 9407747 の Pages ビルドが失敗（`building` のまま停止）し、CDN参照の古い kifu.html が配信され続けていたこと。commit 2e23a52 の push で再ビルド成功、全ファイル200・バイナリ一致を確認。
