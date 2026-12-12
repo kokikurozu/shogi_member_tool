@@ -365,7 +365,7 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
         <span style="font-size:11.5px;color:var(--muted)">相手に合わせない汎用名簿:</span>
-        <button class="ghost" id="genFlexBtn" title="色々な相手に対し、最善に近い選抜が多く残る並び">選択肢が多い</button>
+        <button class="ghost" id="genFlexBtn" title="色々な相手に対し、出すべき7人の顔ぶれが多く分かれる並び（相手に合わせて変えやすい）">選択肢が多い</button>
         <button class="ghost" id="genWidthBtn" title="上位の選手ほど立てる盤の範囲が広い中央に置く並び">主力の盤の幅</button>
         <button class="ghost" id="genRobustBtn" title="色々な相手に対する平均勝率が最大の並び">平均して強い</button>
       </div>
@@ -687,19 +687,60 @@ function optimizeArrangement(){
 /* ========= 相手に合わせない汎用名簿（3種） =========
    仮想の相手32チーム(固定乱数)を、自チームのレート分布(上位K人の平均・名簿全体の標準偏差)から作り、
    名簿の並びを評価する。選抜はレート上位10人から選ぶものに限定(計算を軽くするため)。
-   - 選択肢が多い: 各相手で「最善−2pt以内(期待盤数なら−0.1盤以内)」の選抜数の平均を最大化
+   - 選択肢が多い: 14人全員を候補に、いろいろな相手に対する「最善の7人」が何種類に分かれるかを最大化。
+     探索用の相手とは別の相手で確かめ、効果が残らなければレート降順のままにする(偶然への合わせ込み防止)
    - 主力の盤の幅: レート上位ほど立てる盤の範囲が広い位置(中央)へ。並べ替えの不等式で貪欲が最適
    - 平均して強い: 各相手で最適選抜を取った時の平均勝率(または期待盤数)を最大化
    ※過去の実測どおり、並びによる勝率差は小さい。主に「当日の融通」を比べるための機能。 */
 function mulberry32(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a);
   t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
-function genericOpponents(M){
+function genericOpponents(M, seed=20261212){
   const K=state.teamSize, rs=state.our.map(p=>p.rating);
   const top=[...rs].sort((a,b)=>b-a).slice(0,K), mean=top.reduce((a,b)=>a+b,0)/top.length;
   const m0=rs.reduce((a,b)=>a+b,0)/rs.length;
   const sd=Math.max(50, Math.sqrt(rs.reduce((a,b)=>a+(b-m0)*(b-m0),0)/rs.length));
-  const rnd=mulberry32(20261212), gauss=()=>{ const u=1-rnd(), v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  const rnd=mulberry32(seed), gauss=()=>{ const u=1-rnd(), v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
   return Array.from({length:M},()=>Array.from({length:K},()=>Math.round(mean+sd*gauss())));
+}
+/* 「選択肢が多い」用の評価器。14人全員から選ぶ全 C(N,K) 通りを、M チームの仮想相手それぞれで評価し、
+   最善の選抜が何種類に分かれるか(kinds)と、最善を取った時の平均(robust)を返す。
+   選抜は名簿位置の組なので、位置の小さい順がそのまま盤順になる。 */
+function makeFlexEvaluator(M, seed){
+  const st=currentSettings(), tw=st.objective==="team_win";
+  const K=state.teamSize, need=Math.floor(K/2)+1, N=state.our.length;
+  const opps=genericOpponents(M, seed);
+  const subs=[...combos(N,K)].map(a=>Int8Array.from(a));
+  const P=new Map(); for(const pl of state.our)
+    P.set(pl, opps.map(o=>Float64Array.from(o.map(r=>winprob(pl.rating,r,st.model,st.sigma,st.scale)))));
+  const dist=new Float64Array(K+2);
+  const atLeast=(rows,idx,o)=>{   // ポアソン二項分布で P(勝ち盤数 >= need)。配列を作らない高速版
+    dist.fill(0); dist[0]=1;
+    for(let b=0;b<K;b++){ const p=rows[idx[b]][o][b];
+      for(let j=b+1;j>0;j--) dist[j]=dist[j]*(1-p)+dist[j-1]*p; dist[0]*=(1-p); }
+    let v=0; for(let j=need;j<=K;j++) v+=dist[j]; return v; };
+  const sum=(rows,idx,o)=>{ let v=0; for(let b=0;b<K;b++) v+=rows[idx[b]][o][b]; return v; };
+  const f=tw?atLeast:sum;
+  return order=>{
+    const rows=order.map(pl=>P.get(pl));
+    const kinds=new Set(); let robust=0;
+    for(let o=0;o<M;o++){
+      let best=-1, bi=-1;
+      for(let s2=0;s2<subs.length;s2++){ const v=f(rows,subs[s2],o); if(v>best){ best=v; bi=s2; } }
+      robust+=best;
+      kinds.add(Array.from(subs[bi],i=>order[i].name).sort().join("|"));   // ※Int8Array.mapは数値配列を返すのでArray.fromで   // 誰を出すか(7人の顔ぶれ)で数える
+    }
+    return { kinds:kinds.size, robust:robust/M, unit:tw?"%":"盤", scale:tw?100:1 };
+  };
+}
+/* 山登り(非同期)。1回ずつ画面に処理を返して、固まらないようにする */
+async function hillClimbAsync(start, score, onStep){
+  let cur=start.slice(), cv=score(cur), improved=true, guard=0, n=0;
+  while(improved && guard++<30){ improved=false;
+    for(let i=0;i<cur.length && !improved;i++) for(let j=i+1;j<cur.length;j++){
+      const c=cur.slice(); [c[i],c[j]]=[c[j],c[i]];
+      const v=score(c); if(++n%6===0){ onStep&&onStep(n); await new Promise(r=>setTimeout(r,0)); }
+      if(v>cv+1e-9){ cur=c; cv=v; improved=true; break; } } }
+  return cur;
 }
 /* order(選手配列)を評価する関数を作る。戻り値 {robust, flex} */
 function makeGenericEvaluator(){
@@ -746,24 +787,47 @@ function genericArrange(kind){
   if(state.our.length<state.teamSize){ note.style.color="var(--shu)"; note.textContent="⚠ 名簿が足りません"; return; }
   const btns=["genFlexBtn","genWidthBtn","genRobustBtn"].map(id=>document.getElementById(id));
   btns.forEach(b=>b.disabled=true); note.style.color="var(--muted)"; note.textContent="計算中…";
-  setTimeout(()=>{
-    const ev=makeGenericEvaluator();
-    const desc=[...state.our].sort((a,b)=>b.rating-a.rating), base=ev(desc);
-    let out;
-    if(kind==="width") out=widthArrange();
-    else if(kind==="flex") out=hillClimb(desc, o=>{ const e=ev(o); return e.flex+e.robust*1e-3; });
-    else out=hillClimb(desc, o=>ev(o).robust);
-    const e=ev(out);
-    state.our=out; renderRoster("ourBody",state.our); saveState();
-    const g=(e.robust-base.robust)*e.scale;
-    const title={flex:"選択肢が多い並び",width:"主力の盤の幅が広い並び",robust:"平均して強い並び"}[kind];
-    note.style.color="var(--dim)";
-    note.textContent=`${title}に整列しました。仮想の相手32チームに対して（レート降順比）: `+
-      `平均${e.unit==="%"?"勝率":"期待盤数"} ${(e.robust*e.scale).toFixed(2)}${e.unit}（${g>=0?"+":""}${g.toFixed(2)}${e.unit}）／ `+
-      `最善に近い選抜 平均${e.flex.toFixed(1)}通り（降順 ${base.flex.toFixed(1)}通り）。`+
-      (kind==="width"?" 上位ほど中央（全盤に立てる位置）に置いています。":"");
-    btns.forEach(b=>b.disabled=false);
-    if(document.getElementById("results").style.display==="block") run();
+  setTimeout(async()=>{
+    try{
+      const desc=[...state.our].sort((a,b)=>b.rating-a.rating);
+      // 確認用の相手(探索には使わない別の乱数)。表示する数字はすべてこちらで測る
+      const check=makeFlexEvaluator(48, 777001);
+      let out, kept=false;
+      if(kind==="width") out=widthArrange();
+      else if(kind==="robust"){ const ev=makeGenericEvaluator(); out=hillClimb(desc, o=>ev(o).robust); }
+      else {
+        const train=makeFlexEvaluator(16, 20261212);
+        const score=o=>{ const e=train(o); return e.kinds+e.robust*0.5; };
+        // 降順と「主力の盤の幅」の両方から山登りし、確認用の相手で良い方を採る
+        const starts=[desc, widthArrange()];
+        const cands=[];
+        for(let k=0;k<starts.length;k++){
+          cands.push(await hillClimbAsync(starts[k], score,
+            n=>{ note.textContent=`計算中…（${k+1}/${starts.length}・${n}通り試行）`; }));
+        }
+        const base=check(desc);
+        let best=null, bestE=null;
+        for(const c of cands){ const e=check(c);
+          if(!bestE || e.kinds>bestE.kinds || (e.kinds===bestE.kinds && e.robust>bestE.robust)){ best=c; bestE=e; } }
+        // 確認用の相手でも種類が増え、平均がほぼ落ちない(0.5pt/0.05盤以内)時だけ採用
+        const tol=bestE.unit==="%"?0.005:0.05;
+        if(bestE.kinds>base.kinds && bestE.robust>=base.robust-tol) out=best;
+        else { out=desc; kept=true; }
+      }
+      const e=check(out), base=check(desc);
+      state.our=out; renderRoster("ourBody",state.our); saveState();
+      const g=(e.robust-base.robust)*e.scale;
+      const title={flex:"選択肢が多い並び",width:"主力の盤の幅が広い並び",robust:"平均して強い並び"}[kind];
+      note.style.color="var(--dim)";
+      note.textContent=(kept
+        ? "この名簿では、並べ替えても選択肢がはっきり増えなかったので、レート降順のままにしました。"
+        : `${title}に整列しました。`)+
+        `仮想の相手48チームで確認（レート降順比）: 相手によって変わる最善の7人 ${e.kinds}通り（降順 ${base.kinds}通り）／ `+
+        `平均${e.unit==="%"?"勝率":"期待盤数"} ${(e.robust*e.scale).toFixed(2)}${e.unit}（${g>=0?"+":""}${g.toFixed(2)}${e.unit}）。`+
+        (kind==="width"?" 上位ほど中央（全盤に立てる位置）に置いています。":"");
+      if(document.getElementById("results").style.display==="block") run();
+    }catch(err){ note.style.color="var(--shu)"; note.textContent="⚠ 計算に失敗しました: "+err.message; }
+    finally{ btns.forEach(b=>b.disabled=false); }
   },20);
 }
 
