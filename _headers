@@ -1,6 +1,7 @@
 # Netlify 用のレスポンスヘッダ（GitHub Pages では無視される）
 # 棋譜解析のマルチスレッド(SharedArrayBuffer)に必要な COOP/COEP を全ページに付ける。
-# credentialless なので GoatCounter など外部スクリプトもそのまま読める。
+# require-corp は iPhone の Safari も対応している（credentialless は Safari が未対応）。
+# 外部の読み込みは Google Fonts(CORP: cross-origin 付き)と GoatCounter(crossorigin 属性で CORS 読み込み)だけ。
 /*
   Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Embedder-Policy: require-corp

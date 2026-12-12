@@ -17,6 +17,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="団体戦オーダー">
 <title>棋譜からレート推定</title>
+<script>
+/* coi-serviceworker の設定。Netlify はサーバーが COOP/COEP(require-corp) を付けるので Service Worker は使わず、
+   以前に登録された分は外す(大きなファイルを中継して iPhone で失敗することがあったため)。
+   それ以外(旧 GitHub Pages 等)では Safari も対応している require-corp で使う。 */
+window.coi = /\.netlify\.app$/.test(location.hostname)
+  ? { shouldRegister: () => false, shouldDeregister: () => true, coepCredentialless: () => false }
+  : { coepCredentialless: () => false };
+</script>
 <script src="coi-serviceworker.min.js"></script>
 <script src="usage-log.js"></script> <!-- 利用記録(notes.html参照) -->
 <style>
@@ -259,9 +267,11 @@ async function initEngine(mode){
       send("setoption name EvalFile value nn.bin");
       send("setoption name FV_SCALE value "+def.fvScale);
     }
-    const threads=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+    // スマホはメモリが少ないので、スレッドと置換表(ハッシュ)を小さくする(iPhone で Out of memory が出たため)
+    const mobile=/iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints>1);
+    const threads=Math.max(1,Math.min(mobile?2:4,(navigator.hardwareConcurrency||2)-1));
     send("setoption name Threads value "+threads);
-    send("setoption name USI_Hash value 128");
+    send("setoption name USI_Hash value "+(mobile?16:128));
     send("setoption name PvInterval value 0");
     send("isready");
     const r=await Promise.race([waitFor("readyok"), waitFor("Error")]);
@@ -273,7 +283,10 @@ async function initEngine(mode){
     window.logUsage&&logUsage("エンジン準備完了",{mode,threads,sec:+((performance.now()-t0)/1000).toFixed(1)},`${mode}・${threads}スレッド・${((performance.now()-t0)/1000).toFixed(1)}秒`);
     if(seq===initSeq) $("run").disabled=false;
   }catch(e){
-    setSt("err","エンジン読み込み失敗: "+e.message);
+    const memErr=/memory|メモリ/i.test(String(e&&e.message));
+    setSt("err","エンジン読み込み失敗: "+e.message+(memErr
+      ? "　→ 端末のメモリが足りません。ほかのタブやアプリを閉じ、ブラウザを一度終了してから開き直してください（何度も再読み込みすると悪化します）。それでもだめなら上の「駒得評価（軽量）」を選んでください。"
+      : ""));
     window.logUsage&&logUsage("エンジン読み込み失敗",{mode,error:String(e.message),coi:!!self.crossOriginIsolated,cores:navigator.hardwareConcurrency||null},String(e.message));
   }
 }

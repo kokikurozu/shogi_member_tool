@@ -7,7 +7,7 @@
   // GoatCounter: ページ表示は自動で数える。操作は名前だけをイベントとして数える
   try {
     const gc = document.createElement("script");
-    gc.async = true; gc.src = "https://gc.zgo.at/count.js"; gc.dataset.goatcounter = GOATCOUNTER;
+    gc.async = true; gc.crossOrigin = "anonymous"; gc.src = "https://gc.zgo.at/count.js"; gc.dataset.goatcounter = GOATCOUNTER;
     (document.head || document.documentElement).appendChild(gc);
   } catch (e) {}
 
