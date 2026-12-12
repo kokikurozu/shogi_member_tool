@@ -4,6 +4,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ホーム画面に追加してアプリとして使うための設定(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0E1116">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="団体戦オーダー">
 <title>使い方 — 大学将棋 団体戦オーダー</title>
 <style>
   :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
@@ -137,9 +146,10 @@
 相手A,1580
 相手B	1640</pre>
   <h3>3. 棋譜解析から取り込む</h3>
-  <p>次の「棋譜解析」で出した推定レートを、<span class="btn">棋譜解析の結果を取り込む</span>で反映します。</p>
+  <p>おすすめは、手元のPCの将棋AIで解析して出したレートを「2. まとめて貼り付け」で入れる方法です。手軽に済ませたい時は、次の「棋譜解析」ページで出した推定レートを<span class="btn">棋譜解析の結果を取り込む</span>で反映できます（こちらは目安）。</p>
 
   <h2 id="kifu">棋譜解析<small>棋譜からレート推定のページ</small></h2>
+  <div class="note"><b>正確に測りたい時は、手元のPCの将棋AIで解析するのがおすすめです。</b>このページはブラウザの中で動く分エンジンの読みが浅く、出る数字は目安です。PCに入れた将棋AI（やねうら王系のエンジン＋強い評価関数を、ShogiHome・ShogiGUI・将棋所などで使う）で解析し、出たレートを団体戦オーダーの<span class="btn">レートを貼り付け</span>に <code>名前 レート</code> の形で入れてください。PCが無い時や、ざっと見たい時にこのページを使います。</div>
   <ol class="steps">
     <li><b>ページを開いて「エンジン準備完了」を待つ</b>初回だけ評価関数（約30MB）をダウンロードします。スマホならWi-Fiで。2回目からは速く開きます。</li>
     <li><b>棋譜を入れる</b>KIF形式をテキスト欄に貼るか、「KIFファイル」で選びます。81dojo などの棋譜ファイル（Shift_JIS でも可）が読めます。</li>
@@ -173,8 +183,11 @@
     <dd>別のブラウザや別の端末で開いていないか確認してください。シークレットモードでは閉じると消えます。大事な対戦は JSON で残しておくと安心です。</dd>
     <dt>勝率の計算はどうなっている？</dt>
     <dd>レート差から1局の勝率を出し（81dojoモデル：σ=285 の正規分布。差192点で75%）、7盤のうち4勝以上する確率を計算しています。「Elo」は差200点で約76%になる別の式で、結果はほぼ同じです。</dd>
-    <dt>スマホで使える？</dt>
-    <dd>どちらのページもスマホで使えます。棋譜解析はPCの方が速いです。</dd>
+    <dt>スマホで使える？アプリにできる？</dt>
+    <dd>どちらのページもスマホで使えます（棋譜解析はPCの方が速いです）。ホーム画面に追加すると、アイコンから全画面のアプリのように開けます。<br>
+      <b>iPhone</b>：Safari で開き、共有ボタン →「ホーム画面に追加」。<br>
+      <b>Android</b>：Chrome で開き、メニュー（︙）→「アプリをインストール」または「ホーム画面に追加」。<br>
+      ※ネットにつながっていないと開けません。iPhone ではアプリとして開いた時の保存データが Safari とは別になることがあるので、普段使う方に決めておくのがおすすめです。</dd>
   </dl>
 
   <footer>

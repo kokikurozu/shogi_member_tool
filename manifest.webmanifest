@@ -1,0 +1,21 @@
+{
+  "name": "大学将棋 団体戦オーダー",
+  "short_name": "団体戦オーダー",
+  "description": "名簿とレートから団体戦の最適なオーダーを計算し、棋譜からレートを推定するツール",
+  "lang": "ja",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0E1116",
+  "theme_color": "#0E1116",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "棋譜からレート推定", "url": "./kifu.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "使い方", "url": "./guide.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

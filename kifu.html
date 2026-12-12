@@ -7,6 +7,15 @@
        必ず halfkp.noeval を使うこと（2026-12 検証）。 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ホーム画面に追加してアプリとして使うための設定(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0E1116">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="団体戦オーダー">
 <title>棋譜からレート推定</title>
 <script src="coi-serviceworker.min.js"></script>
 <style>
@@ -38,6 +47,8 @@
   .metric{display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;padding:3px 0}
   .metric .v{font-weight:700}
   .band{margin-top:8px;font-family:var(--mono);font-size:14px;color:var(--gold)}
+  .reco{background:#2a2414;border:1px solid var(--gold);border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13.5px;line-height:1.75}
+  .reco b{color:var(--gold)}
   .note{color:var(--dim);font-size:11.5px;line-height:1.7;margin-top:8px}
   code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-family:var(--mono);font-size:12px}
   a{color:var(--ai)}
@@ -59,6 +70,14 @@
 <div class="wrap">
   <h1>棋譜から<span>レート推定</span></h1>
   <div class="tag">棋譜(KIF)を貼るだけ。やねうら王のWebAssembly版をブラウザ内で回して、指し手の質からレートを推定します。インストール不要。　<a href="guide.html#kifu">使い方</a>　<a href="index.html">団体戦オーダーツールへ →</a></div>
+
+  <div class="reco">
+    <b>正確に測りたい時は、手元のPCの将棋AIで解析するのがおすすめです。</b><br>
+    このページはブラウザの中で動く分、エンジンの読みが浅く（1局面あたり数万〜数十万ノード）、数字は目安です。
+    PCに入れた将棋AI（やねうら王系のエンジン＋強い評価関数を、ShogiHome・ShogiGUI・将棋所などで使う）で棋譜を解析し、
+    出たレートを編成ツールの「レートを貼り付け」に <code>名前 レート</code> の形で入れてください。
+    PCが無い時や、ざっと見たい時にこのページを使ってください。
+  </div>
 
   <div class="panel">
     <div class="row" style="margin-top:0;align-items:center">
@@ -102,7 +121,7 @@
       <div id="sendMsg" class="note"></div>
     </div>
     <div class="note">
-      <b>精度についての注意（重要）：</b>NNUE評価（推奨）なら位置的な悪手も評価に反映されます。駒得評価（material）は動作確認用で、レート推定には使わないでください。
+      <b>精度についての注意（重要）：</b>このページの結果は簡易的な目安です。正確に測るなら手元のPCの将棋AIでの解析をおすすめします。NNUE評価なら位置的な悪手もある程度は評価に反映されます。駒得評価（material）は動作確認用で、レート推定には使わないでください。
       ただし、勝率損失を81dojo等の実レートに換算する<b>較正はまだ未実施</b>です（floodgate/24 の棋譜で較正予定）。上の推定レートは暫定なので、分かる場合は手で直して送ってください。
     </div>
     <div class="note"><a href="index.html">← 団体戦オーダーツールへ戻る</a></div>

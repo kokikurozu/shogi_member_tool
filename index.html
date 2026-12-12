@@ -6,6 +6,15 @@
        を実行し、出た文字列を PASS_HASH に貼り替えてください。 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- ホーム画面に追加してアプリとして使うための設定(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0E1116">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="団体戦オーダー">
 <title>大学将棋団体戦オーダー</title>
 <meta name="claude:search" content="7人制の将棋団体戦で、名簿順を崩さずに出場7人を選ぶオーダー最適化ツール。自チームと相手の名簿にレートを入れ、相手の想定オーダーに対する勝率が高い選抜を全数探索して、盤別の勝率や候補ランキングを表示する。暗い盤面風のデザインで、駒の形のタイルに各盤の勝率が並ぶ。">
 <script src="coi-serviceworker.min.js"></script>
