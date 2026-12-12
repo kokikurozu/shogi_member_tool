@@ -1,7 +1,15 @@
-/* 利用記録: 操作の内容を開発者のGoogleスプレッドシートへ送る（notes.html「利用記録について」参照）。
+/* 利用記録: 操作の内容を開発者のGoogleスプレッドシートへ送り、回数を GoatCounter で数える（notes.html「利用記録について」参照）。
    受け口は apps_script/usage_log.gs。LOG_URL が空の間は送らず、コンソールに出すだけ。 */
 (function () {
   const LOG_URL = ""; // ← Apps Script のウェブアプリURL（https://script.google.com/macros/s/……/exec）
+  const GOATCOUNTER = "https://shogi-oder.goatcounter.com/count"; // 利用回数のグラフ用（中身は送らない）
+
+  // GoatCounter: ページ表示は自動で数える。操作は名前だけをイベントとして数える
+  try {
+    const gc = document.createElement("script");
+    gc.async = true; gc.src = "https://gc.zgo.at/count.js"; gc.dataset.goatcounter = GOATCOUNTER;
+    (document.head || document.documentElement).appendChild(gc);
+  } catch (e) {}
 
   const page = (location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index";
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -32,6 +40,8 @@
   window.logUsage = function (action, data, summary) {
     try {
       const rec = { id: deviceId(), page, action, summary: summary || "", data: data == null ? null : data, device: device(), standalone };
+      if (action !== "ページを開いた" && window.goatcounter && window.goatcounter.count)
+        window.goatcounter.count({ path: page + "/" + action, title: action, event: true });
       if (!LOG_URL) { console.debug("[利用記録]", rec); return; }
       const body = JSON.stringify(rec);
       fetch(LOG_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
