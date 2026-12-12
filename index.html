@@ -7,6 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大学将棋団体戦オーダー</title>
+<meta name="claude:search" content="7人制の将棋団体戦で、名簿順を崩さずに出場7人を選ぶオーダー最適化ツール。自チームと相手の名簿にレートを入れ、相手の想定オーダーに対する勝率が高い選抜を全数探索して、盤別の勝率や候補ランキングを表示する。暗い盤面風のデザインで、駒の形のタイルに各盤の勝率が並ぶ。">
 <script src="coi-serviceworker.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -254,6 +255,8 @@
     <div class="field"><label>&nbsp;</label>
       <button class="ghost" id="exportJson">JSON書出</button></div>
     <div class="field"><label>&nbsp;</label>
+      <button class="ghost" id="copyJson" title="ダウンロードできない環境（Claudeアプリ等）ではこちら。メモ帳などに貼って保存">JSONコピー</button></div>
+    <div class="field"><label>&nbsp;</label>
       <button class="ghost" id="importBtn">JSON読込</button>
       <input id="importFile" type="file" accept="application/json" class="hidden"></div>
     <div class="field"><label>&nbsp;</label>
@@ -278,7 +281,7 @@
     <div class="field"><label>&nbsp;</label>
       <button class="ghost" id="importKifuBtn">棋譜解析の結果を取り込む</button></div>
     <div class="field"><label>&nbsp;</label>
-      <a href="kifu.html" style="font-size:12px;color:var(--ai);align-self:center">棋譜からレート推定を開く ↗</a></div>
+      <a href="https://kokikurozu.github.io/shogi_member_tool/kifu.html" style="font-size:12px;color:var(--ai);align-self:center">棋譜からレート推定を開く ↗</a></div>
     <div class="field" style="flex-basis:100%"><span id="slotMsg" class="hint" style="color:var(--dim);font-size:11.5px"></span></div>
   </div>
 
@@ -967,12 +970,26 @@ function explainComposition(result){
 }
 
 /* ========= 入出力・イベント ========= */
-function exportJson(){
-  const blob=new Blob([JSON.stringify(currentConfig(),null,2)],{type:"application/json"});
+async function exportJson(){
+  const json=JSON.stringify(currentConfig(),null,2);
+  // Claudeアプリ(アーティファクト)では downloads 機能経由で保存する
+  if(window.claude && typeof window.claude.use==="function"){
+    try{ const dl=await window.claude.use("downloads");
+      if(dl){ await dl.save({filename:"team_config.json", data:json}); return; } }
+    catch(e){ return; }   // 閲覧者が保存を断った等
+  }
+  const blob=new Blob([json],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
   a.download="team_config.json"; a.click(); URL.revokeObjectURL(a.href);
 }
 document.getElementById("exportJson").addEventListener("click",exportJson);
+/* JSONをクリップボードへ(ダウンロードが禁止された環境向け)。読込は「JSON読込」でファイルから */
+document.getElementById("copyJson").addEventListener("click",async()=>{
+  const btn=document.getElementById("copyJson"), t=btn.textContent;
+  try{ await navigator.clipboard.writeText(JSON.stringify(currentConfig(),null,2)); btn.textContent="コピーしました"; }
+  catch(e){ btn.textContent="コピー失敗"; }
+  setTimeout(()=>{ btn.textContent=t; },1800);
+});
 document.getElementById("importBtn").addEventListener("click",()=>document.getElementById("importFile").click());
 document.getElementById("importFile").addEventListener("change",e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -1065,7 +1082,7 @@ function importFromKifu(){
   const msg=document.getElementById("slotMsg");
   let queue=[];
   try{ queue=JSON.parse(localStorage.getItem(PENDING_KEY))||[]; }catch(e){}
-  if(!queue.length){ msg.style.color="var(--muted)"; msg.textContent="棋譜解析からの受け取り待ちデータがありません（棋譜ページで『編成ツールへ送る』を押してください）。"; return; }
+  if(!queue.length){ msg.style.color="var(--muted)"; msg.textContent="棋譜解析からの受け取り待ちデータがありません（棋譜ページで『編成ツールへ送る』を押してください。Claudeアプリなど別の場所で開いている時は、棋譜ページの『コピー』→ここの『レートを貼り付け』を使ってください）。"; return; }
   const map={}; queue.forEach(r=>{ if(r&&r.name) map[String(r.name).trim()]=Math.round(+r.rating); });
   let n=0; const unmatched=[];
   for(const nm in map){
@@ -1078,7 +1095,7 @@ function importFromKifu(){
   if(state.autoCount>=1){ state.oppLineups=generateRatingOrders(state.autoCount); renderLineups(); }
   saveState();
   if(document.getElementById("results").style.display==="block") run();
-  localStorage.removeItem(PENDING_KEY);
+  try{ localStorage.removeItem(PENDING_KEY); }catch(e){}
   msg.style.color = n>0 ? "var(--ok)" : "var(--shu)";
   msg.textContent = `${queue.length}件受信、${n}人のレートを更新` +
     (unmatched.length ? `。名簿に無い名前は未反映: ${unmatched.join("、")}（先に名簿へ名前を入れてください）` : "。");

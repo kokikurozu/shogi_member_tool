@@ -97,6 +97,7 @@
         <div class="field"><label class="lb">選手名</label><input type="text" id="sendName" style="min-width:150px"></div>
         <div class="field"><label class="lb">推定レート（暫定・編集可）</label><input type="number" id="sendRating" class="mono" style="width:110px"></div>
         <div class="field"><label class="lb">&nbsp;</label><button id="sendBtn">編成ツールへ送る</button></div>
+        <div class="field"><label class="lb">&nbsp;</label><button id="copyBtn" title="Claudeアプリ等で編成ツールを開いている時は、コピーして『レートを貼り付け』へ">コピー</button></div>
       </div>
       <div id="sendMsg" class="note"></div>
     </div>
@@ -318,6 +319,14 @@ function renderResult(loss){
   }
 }
 
+/* 「名前 レート」をコピー(編成ツールの『レートを貼り付け』用。別サイト/Claudeアプリで開いている時) */
+$("copyBtn").addEventListener("click",async()=>{
+  const name=$("sendName").value.trim(), rating=Math.round(+$("sendRating").value), msg=$("sendMsg");
+  if(!name||!rating){ msg.style.color="var(--shu)"; msg.textContent="選手名とレートを入れてください。"; return; }
+  try{ await navigator.clipboard.writeText(`${name} ${rating}`); msg.style.color="var(--ok)";
+    msg.textContent=`「${name} ${rating}」をコピーしました。編成ツールの『レートを貼り付け』に貼ってください。`; }
+  catch(e){ msg.style.color="var(--shu)"; msg.textContent=`コピーできませんでした。手で「${name} ${rating}」と入力してください。`; }
+});
 /* 編成ツールへの受け渡し(共有localStorageキュー) */
 $("sendBtn").addEventListener("click",()=>{
   const name=$("sendName").value.trim(), rating=Math.round(+$("sendRating").value);
