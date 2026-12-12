@@ -1,7 +1,7 @@
 /* 利用記録: 操作の内容を開発者のGoogleスプレッドシートへ送り、回数を GoatCounter で数える（notes.html「利用記録について」参照）。
    受け口は apps_script/usage_log.gs。LOG_URL が空の間は送らず、コンソールに出すだけ。 */
 (function () {
-  const LOG_URL = ""; // ← Apps Script のウェブアプリURL（https://script.google.com/macros/s/……/exec）
+  const LOG_URL = "https://script.google.com/macros/s/AKfycbwRNU1y92ksKSF69_3oitahe-lgwkaaLyLmjyGUih0YfGSnJBqECs8vK9Erv0f8bEtm/exec"; // Apps Script のウェブアプリ(apps_script/usage_log.gs)
   const GOATCOUNTER = "https://shogi-oder.goatcounter.com/count"; // 利用回数のグラフ用（中身は送らない）
 
   // GoatCounter: ページ表示は自動で数える。操作は名前だけをイベントとして数える
