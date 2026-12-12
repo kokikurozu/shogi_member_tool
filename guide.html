@@ -70,9 +70,21 @@
     td{border:0;padding:2px 0}
     td:first-child{white-space:normal;font-weight:700;color:var(--gold)}
   }
+
+  /* ===== 共通リンクバー(3ページ共通) ===== */
+  .topbar{position:relative;z-index:1000;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:8px 14px;background:#0A0D12;border-bottom:1px solid #2B333F;font-family:"Noto Sans JP",system-ui,sans-serif}
+  .topbar .tb-brand{font-weight:700;font-size:14px;color:#EAEDF3;margin-right:auto;white-space:nowrap}
+  .topbar .tb-brand b{color:#E24B3A}
+  .topbar a.tb{color:#EAEDF3;text-decoration:none;font-size:13.5px;line-height:1;padding:9px 12px;border-radius:999px;
+    border:1px solid #2B333F;background:#171B23;white-space:nowrap}
+  .topbar a.tb:hover{border-color:#5B79CC}
+  .topbar a.tb.on{background:#E24B3A;border-color:#E24B3A;color:#fff;font-weight:700}
+  @media(max-width:480px){.topbar{padding:7px 10px}.topbar .tb-brand{display:none}.topbar a.tb{flex:1;text-align:center;padding:10px 6px}}
 </style>
 </head>
 <body>
+<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb" href="index.html">オーダー</a><a class="tb" href="kifu.html">棋譜解析</a><a class="tb on" href="guide.html" aria-current="page">使い方</a></div>
 <div class="wrap">
   <h1>使い方 — 団体戦<span>オーダー</span>ツール</h1>
   <p class="lead">7人制の団体戦で、名簿から出場7人をどう選ぶかをレートから計算するツールです。ブラウザで開くだけで、インストールは要りません。PCでもスマホでも使えます。</p>

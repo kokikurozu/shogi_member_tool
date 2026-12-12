@@ -65,7 +65,20 @@
     .row .field input[type=file]{font-size:13px;padding:6px;min-width:0}
     .btn-go{width:100%;padding:12px}
   }
+
+  /* ===== 共通リンクバー(3ページ共通) ===== */
+  .topbar{position:relative;z-index:1000;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:8px 14px;background:#0A0D12;border-bottom:1px solid #2B333F;font-family:"Noto Sans JP",system-ui,sans-serif}
+  .topbar .tb-brand{font-weight:700;font-size:14px;color:#EAEDF3;margin-right:auto;white-space:nowrap}
+  .topbar .tb-brand b{color:#E24B3A}
+  .topbar a.tb{color:#EAEDF3;text-decoration:none;font-size:13.5px;line-height:1;padding:9px 12px;border-radius:999px;
+    border:1px solid #2B333F;background:#171B23;white-space:nowrap}
+  .topbar a.tb:hover{border-color:#5B79CC}
+  .topbar a.tb.on{background:#E24B3A;border-color:#E24B3A;color:#fff;font-weight:700}
+  @media(max-width:480px){.topbar{padding:7px 10px}.topbar .tb-brand{display:none}.topbar a.tb{flex:1;text-align:center;padding:10px 6px}}
 </style>
+<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb" href="index.html">オーダー</a><a class="tb on" href="kifu.html" aria-current="page">棋譜解析</a><a class="tb" href="guide.html">使い方</a></div>
+
 
 <div class="wrap">
   <h1>棋譜から<span>レート推定</span></h1>
