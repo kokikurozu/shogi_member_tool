@@ -662,18 +662,36 @@ function sortOurDesc(){
   document.getElementById("optNote").textContent="レート降順に整列しました。読みやすく、素の上位7人が強い順の安全な既定形になります。";
   if(document.getElementById("results").style.display==="block") run();
 }
-/* 交互配置(強・弱・強・弱…)に整列。上位K人と控えを交互に挟む。
+/* 交互配置(主力・控え・主力・控え…)に整列。名簿の上下が対等になるよう、上半分は上から、下半分は下から交互に挟み、
+   強い順に上・下・上・下…と外側から割り振る(上位K人が上に偏らない)。
    ※勝率はレート降順と同点(測定済み)。手で組み替えやすくするための並びで、勝率のためではない。 */
+function symmetricAltOrder(players, K){
+  const N=players.length, sorted=[...players].sort((a,b)=>b.rating-a.rating);
+  const mains=sorted.slice(0,K), bench=sorted.slice(K);
+  const half=Math.ceil(N/2);
+  // 上半分: 1,3,5…が主力 / 下半分: N,N-2,…が主力(下から見ても交互)
+  const topM=[], topB=[], botM=[], botB=[];
+  for(let p=1;p<=half;p++) (p%2? topM:topB).push(p);
+  for(let q=1;q<=N-half;q++){ const p=N+1-q; (q%2? botM:botB).push(p); }
+  const assign=(list, slotsA, slotsB)=>{ const slots=[]; const L=Math.max(slotsA.length,slotsB.length);
+    for(let i=0;i<L;i++){ if(i<slotsA.length) slots.push(slotsA[i]); if(i<slotsB.length) slots.push(slotsB[i]); }
+    return list.map((pl,k)=>[slots[k],pl]); };
+  // 主力枠が足りない側は控え枠を使う(人数が合わない名簿でも全員を置く)
+  let mSlots=[...topM,...botM], bSlots=[...topB,...botB];
+  while(mSlots.length<mains.length) mSlots.push(bSlots.pop());
+  while(bSlots.length<bench.length) bSlots.push(mSlots.pop());
+  const mTop=mSlots.filter(p=>p<=half), mBot=mSlots.filter(p=>p>half);
+  const bTop=bSlots.filter(p=>p<=half), bBot=bSlots.filter(p=>p>half);
+  const out=new Array(N);
+  for(const [p,pl] of [...assign(mains,mTop,mBot), ...assign(bench,bTop,bBot)]) out[p-1]=pl;
+  return out;
+}
 function altArrange(){
   const K=state.teamSize;
-  const sorted=[...state.our].sort((a,b)=>b.rating-a.rating);
-  const mains=sorted.slice(0,K), bench=sorted.slice(K);
-  const out=[], L=Math.max(mains.length,bench.length);
-  for(let i=0;i<L;i++){ if(i<mains.length) out.push(mains[i]); if(i<bench.length) out.push(bench[i]); }
-  state.our=out; renderRoster("ourBody", state.our); saveState();
+  state.our=symmetricAltOrder(state.our, K); renderRoster("ourBody", state.our); saveState();
   document.getElementById("optNote").style.color="var(--dim)";
   document.getElementById("optNote").textContent=
-    "上位"+K+"人と控えを交互に配置しました（手で組み替えやすい並び）。勝率はレート降順と同じ（測定済み）で、操作性のための配置です。";
+    "上位"+K+"人と控えを交互に、名簿の上下で偏らないよう配置しました（手で組み替えやすい並び）。勝率はレート降順と同じ（測定済み）で、操作性のための配置です。";
   if(document.getElementById("results").style.display==="block") run();
 }
 /* 今表示中の相手に合わせて名簿順を最適化（ペアスワップ山登り）。
@@ -714,7 +732,7 @@ function optimizeArrangement(){
 }
 /* ========= 相手に合わせない汎用名簿（3種） =========
    仮想の相手32チーム(固定乱数)を、自チームのレート分布(上位K人の平均・名簿全体の標準偏差)から作り、
-   名簿の並びを評価する。選抜はレート上位10人から選ぶものに限定(計算を軽くするため)。
+   名簿の並びを評価する。選抜は14人全員の C(N,K) 通り。名簿は上下対称なので、同じくらい良い並びの中から上下の強さが釣り合ったものを選ぶ。
    - 選択肢が多い: 14人全員を候補に、いろいろな相手に対する「最善の7人」が何種類に分かれるかを最大化。
      探索用の相手とは別の相手で確かめ、効果が残らなければレート降順のままにする(偶然への合わせ込み防止)
    - 主力の盤の幅: レート上位ほど立てる盤の範囲が広い位置(中央)へ。並べ替えの不等式で貪欲が最適
@@ -770,42 +788,19 @@ async function hillClimbAsync(start, score, onStep){
       if(v>cv+1e-9){ cur=c; cv=v; improved=true; break; } } }
   return cur;
 }
-/* order(選手配列)を評価する関数を作る。戻り値 {robust, flex} */
-function makeGenericEvaluator(){
-  const st=currentSettings(), key=st.objective==="team_win"?"tw":"eb";
-  const K=state.teamSize, need=Math.floor(K/2)+1, players=state.our;
-  const cand=[...players].sort((a,b)=>b.rating-a.rating).slice(0,Math.min(players.length,K+3));
-  const subsets=[...combos(cand.length,K)].map(idx=>idx.map(i=>cand[i]));
-  const opps=genericOpponents(32);
-  // 勝率表: 選手 × 相手 × 盤
-  const P=new Map(); for(const pl of cand) P.set(pl, opps.map(o=>o.map(r=>winprob(pl.rating,r,st.model,st.sigma,st.scale))));
-  const eps = key==="tw" ? 0.02 : 0.1;
-  return order=>{
-    const pos=new Map(order.map((p,i)=>[p,i]));
-    const boards=subsets.map(sub=>[...sub].sort((a,b)=>pos.get(a)-pos.get(b)));
-    let robust=0, flex=0;
-    for(let o=0;o<opps.length;o++){
-      const vals=boards.map(bd=>{ const ps=bd.map((pl,b)=>P.get(pl)[o][b]);
-        return key==="tw" ? probAtLeast(ps,need) : ps.reduce((a,b)=>a+b,0); });
-      const best=Math.max(...vals);
-      robust+=best; flex+=vals.filter(v=>v>=best-eps).length;
-    }
-    return { robust:robust/opps.length, flex:flex/opps.length, unit:key==="tw"?"%":"盤", scale:key==="tw"?100:1 };
-  };
-}
-function hillClimb(start, score){
-  let cur=start.slice(), cv=score(cur), improved=true, guard=0;
-  while(improved && guard++<40){ improved=false;
-    for(let i=0;i<cur.length && !improved;i++) for(let j=i+1;j<cur.length;j++){
-      const c=cur.slice(); [c[i],c[j]]=[c[j],c[i]];
-      const v=score(c); if(v>cv+1e-9){ cur=c; cv=v; improved=true; break; } } }
-  return cur;
-}
 function widthArrange(){
   const N=state.our.length, K=state.teamSize;
   const width=p=>Math.min(K,p)-Math.max(1,p-(N-K))+1;          // p は1始まり
-  const slots=[...Array(N).keys()].map(i=>i+1)
+  const slots0=[...Array(N).keys()].map(i=>i+1)
     .sort((a,b)=>width(b)-width(a) || Math.abs(a-(N+1)/2)-Math.abs(b-(N+1)/2) || a-b);
+  // 幅も中央からの距離も同じ上下の位置は、ペアごとに上・下を入れ替えて、上だけが強くならないようにする
+  const slots=[]; let flip=false;
+  for(let i=0;i<slots0.length;i++){
+    const a=slots0[i], b=slots0[i+1];
+    if(b!==undefined && width(a)===width(b) && Math.abs(a-(N+1)/2)===Math.abs(b-(N+1)/2)){
+      slots.push(...(flip?[b,a]:[a,b])); flip=!flip; i++;
+    } else slots.push(a);
+  }
   const sorted=[...state.our].sort((a,b)=>b.rating-a.rating), out=new Array(N);
   slots.forEach((p,k)=>{ out[p-1]=sorted[k]; });
   return out;
@@ -821,25 +816,45 @@ function genericArrange(kind){
       // 確認用の相手(探索には使わない別の乱数)。表示する数字はすべてこちらで測る
       const check=makeFlexEvaluator(48, 777001);
       let out, kept=false;
-      if(kind==="width") out=widthArrange();
-      else if(kind==="robust"){ const ev=makeGenericEvaluator(); out=hillClimb(desc, o=>ev(o).robust); }
-      else {
-        const train=makeFlexEvaluator(16, 20261212);
-        const score=o=>{ const e=train(o); return e.kinds+e.robust*0.5; };
-        // 降順と「主力の盤の幅」の両方から山登りし、確認用の相手で良い方を採る
-        const starts=[desc, widthArrange()];
-        const cands=[];
+      // 名簿は上下対称(位置p⇔N+1-p, 盤b⇔K+1-b)なので、並びを上下逆さにしても勝率は同じ。
+      // 同じくらい良い並びの中から「上と下の強さが釣り合っている」ものを選び、上だけ強い並びに偏らないようにする
+      const N=state.our.length, h=Math.floor(N/2);
+      const mean=a=>a.reduce((s,p)=>s+p.rating,0)/a.length;
+      const imbalance=o=>Math.abs(mean(o.slice(0,h))-mean(o.slice(N-h)));
+      const pickBalanced=(cands, better, nearBest)=>{
+        const all=[]; for(const c of cands){ all.push(c, [...c].reverse()); }
+        const ev=all.map(o=>({o, e:check(o)}));
+        let best=ev[0]; for(const x of ev) if(better(x.e,best.e)) best=x;
+        const near=ev.filter(x=>nearBest(x.e,best.e));
+        near.sort((a,b)=>imbalance(a.o)-imbalance(b.o));
+        return near[0];
+      };
+      const climbAll=async(score)=>{
+        const starts=[desc, widthArrange()], cands=[];
         for(let k=0;k<starts.length;k++){
           cands.push(await hillClimbAsync(starts[k], score,
             n=>{ note.textContent=`計算中…（${k+1}/${starts.length}・${n}通り試行）`; }));
         }
+        return cands;
+      };
+      if(kind==="width") out=widthArrange();
+      else if(kind==="robust"){
+        const train=makeFlexEvaluator(16, 20261212);
+        const cands=await climbAll(o=>train(o).robust);
+        const tolR=check(desc).unit==="%"?0.002:0.02;      // 0.2pt / 0.02盤 以内は同じくらい良いとみなす
+        out=pickBalanced(cands, (a,b)=>a.robust>b.robust, (a,b)=>a.robust>=b.robust-tolR).o;
+      }
+      else {
+        const train=makeFlexEvaluator(16, 20261212);
+        const cands=await climbAll(o=>{ const e=train(o); return e.kinds+e.robust*0.5; });
         const base=check(desc);
-        let best=null, bestE=null;
-        for(const c of cands){ const e=check(c);
-          if(!bestE || e.kinds>bestE.kinds || (e.kinds===bestE.kinds && e.robust>bestE.robust)){ best=c; bestE=e; } }
+        const tolR=base.unit==="%"?0.002:0.02;
+        const pick=pickBalanced(cands,
+          (a,b)=>a.kinds>b.kinds || (a.kinds===b.kinds && a.robust>b.robust),
+          (a,b)=>a.kinds===b.kinds && a.robust>=b.robust-tolR);
         // 確認用の相手でも種類が増え、平均がほぼ落ちない(0.5pt/0.05盤以内)時だけ採用
-        const tol=bestE.unit==="%"?0.005:0.05;
-        if(bestE.kinds>base.kinds && bestE.robust>=base.robust-tol) out=best;
+        const tol=pick.e.unit==="%"?0.005:0.05;
+        if(pick.e.kinds>base.kinds && pick.e.robust>=base.robust-tol) out=pick.o;
         else { out=desc; kept=true; }
       }
       const e=check(out), base=check(desc);
