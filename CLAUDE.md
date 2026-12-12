@@ -28,6 +28,10 @@
 - `yaneuraou.material.worker.js` — pthreadワーカー（約3KB）
 - `yaneuraou.halfkp.noeval.js` / `.wasm` / `.worker.js` — NNUE版エンジン（既定）
 - `eval/nn.bin.gz` / `eval/gpl-3.0.txt` — 評価関数 tanuki-『Háo』と GPLv3 本文（`eval/` のみサブフォルダ。kifu.html が fetch する）
+- `guide.html` — 使い方ページ / `notes.html` — 注意事項ページ（番号付き5項目: オーダーは気休め・推定レート・予告なく変更・利用記録・免責/ライセンス）
+- `usage-log.js` — 利用記録（§4「利用記録」）。index/kifu/guide/notes の4ページが読み込む
+- `manifest.webmanifest` / `icon-192.png` / `icon-512.png` / `icon-maskable-512.png` / `apple-touch-icon.png` — PWA（ホーム画面に追加）。start_url は index.html
+- `apps_script/usage_log.gs` — 利用記録の受け口（Google Apps Script のソース控え。Pages では使わない）
 - `.nojekyll` — Pages の Jekyll 処理を無効化
 - `README.md` — 公開手順・注意・ライセンス
 
@@ -74,6 +78,14 @@
 - 全 C(14,7)=3432 選抜を全探索。チーム勝率 = ポアソン二項分布DPで P(勝ち盤数 ≥ 4)。目的関数 team_win / expected_boards 切替。
 - 名簿位置 p の選手が立てられる盤 = `[max(1, p−(N−K)), min(p, K)]`（14人7制なら [max(1,p−7), min(7,p)]）。中央（位置7・8）が全盤、両端固定。
 
+### 汎用名簿（相手に合わせない3ボタン、2026-12-12 実装）
+- 仮想の相手: 各盤のレートを独立な正規乱数（平均=自チーム上位7人の平均、SD=名簿全体のSD）で作る。探索用16チーム（seed 20261212）と、表示・採否判定用の確認48チーム（seed 777001）は別。
+- 「選択肢が多い」= 14人全員の C(14,7) を評価し、**相手ごとの最善7人の顔ぶれが何種類に分かれるか**を最大化（同点は平均勝率で）。降順と「主力の盤の幅」の2点から山登り。確認48チームで種類が増え平均が0.5pt以上落ちない時だけ採用、だめならレート降順のまま。PCで約10秒。
+- 旧版の指標（最善−2pt以内の選抜数、候補は上位10人）は「誰を選んでも同じ」を数えており、主力を前に固める偏った並びになっていた → 廃止。
+- 実測（サンプル名簿・確認48チーム）: **レート降順だと最善7人は常に1通り**（上から7人が常に最善）。主力の盤の幅 3通り、平均して強い 10通り、選択肢が多い 12通り。ランダム配置100通りは中央値6〜7・最大12。
+- ※この相手モデルでは「平均して強い」が降順比 +2pt 程度出るが、下の「並びはほぼ影響しない(0.02pt)」とは相手の前提が違う（あちらは実際の相手名簿・想定オーダー）。混同しない。
+- 実装の落とし穴: `Int8Array.prototype.map` は型付き配列を返すので名前に変換すると全部 0 になる → `Array.from(arr, fn)` を使う。
+
 ### 戦略上の実測結論（議論の到達点。蒸し返さない）
 - **最適選抜を使う限り、名簿の並びは勝率にほぼ影響しない**（配置間差は平均0.02pt、相手ごと最大〜2pt・符号は相手次第）。
 - **良い初期配置＝レート降順**（読みやすい＋素の上位7人が強い順の安全な既定＋勝率で損しない）。
@@ -83,13 +95,28 @@
 - 損失→**絶対レート**の換算は floodgate/24 での**較正が未実施**。現状の推定レートは暫定。
 
 ## 4. アプリの主な機能（index.html）
-- パスワード（SHA-256照合。冒頭 `PASS_HASH`、既定 `shogibu2026`。変更: コンソールで `await sha256("新")`）。
+- パスワード（SHA-256照合。冒頭 `PASS_HASH`、既定 `shogibu2026`。変更: コンソールで `await sha256("新")`）。**2026-12-12 から `REQUIRE_PASSWORD = false` で画面を出していない**（true に戻せば復活）。
 - 自/相手 各14人の名簿。自チームは ▲▼並べ替え＋各行に「立てる盤」の帯。
 - ボタン: 「レート降順に整列」「交互配置に整列」「相手に合わせて配置を最適化」「配置をバラバラにする」（相手名簿シャッフル）。
+- 汎用名簿: 「選択肢が多い」「主力の盤の幅」「平均して強い」（§3「汎用名簿」）。
+- 結果に「最強7人以外の出現率」（相手案ごとに最適を取った時、最強7人以外が最適になる確率と選手ごとの出場率）。
 - 相手の想定オーダー: チップ手動選択 / 「レート順で自動生成（N件・確率降順）」。
 - 結果: 形勢バー・最強7人比デルタ・駒タイル盤別・上位ランキング（**クリックで詳細切替**）・相手別内訳・「どう編成を変えたか」日本語説明。
 - 保存: 自動保存（localStorage `bankubari.state.v1`）＋名前付きスロット（`bankubari.slots.v1`）。JSON書出/読込（team_order.py 互換, `ui`ブロック付き）。
 - レート取り込み: 「レートを貼り付け」（`名前 レート`、名前一致で更新）＋「棋譜解析の結果を取り込む」。
+
+### 全ページ共通・スマホ
+- 上部に共通リンクバー（オーダー／棋譜解析／使い方／注意事項）。index のリンクは Claudeアプリ版のため絶対URL。
+- スマホ（幅640px以下）: index は flex の order で「名簿 → 相手の想定 → 結果 → 詳細設定（`<details id=advBox>`、スマホでは閉じて開始）」、最適化ボタンは画面下に固定、候補は1位のみ表示（「他の候補を表示」）。PCは従来どおり。
+- Claudeアプリ版（アーティファクト slug `e6f98b7c-094e-417c-9949-261ffe4a505d`）は index.html 単体。index を変えたら publish_files で更新する。CSPで外部送信不可のため利用記録は動かない。
+
+### 利用記録（2026-12-12 稼働）
+- `usage-log.js` の `logUsage(action, data, summary)` を各ページの操作から呼ぶ（`window.logUsage&&` でガード）。
+- 送り先1: Google スプレッドシート「団体戦オーダー 利用記録」（作者のDrive）の「log」シート。受け口は単独の Apps Script プロジェクト（ウェブアプリ、実行=自分、アクセス=全員）。URL は usage-log.js の `LOG_URL`。シートIDはリポジトリに書かない（gs 控えは空欄）。列: 日時・端末番号・ページ・操作・要約・端末・起動方法・詳細(JSON)。
+- 記録内容: ページを開いた、パスワード成否、各ボタン、最適化（名簿・相手の想定・設定・推奨と上位案）、棋譜解析（棋譜本文・選手名・推定レート・エンジン・秒数）、編成ツールへ送る、エンジン読込の成否。端末番号 = localStorage `bankubari.deviceId.v1` のランダム8桁（個人は特定しない）。注意事項ページで告知済み。
+- 送り先2: GoatCounter `https://shogi-oder.goatcounter.com`（ページ表示＋操作名のイベント回数のみ、中身は送らない）。COEP credentialless 下でも動作確認済み。初回訪問は coi-serviceworker の自動再読み込みと重なり1回取りこぼすことがある。
+- **ローカル検証時の注意**: LOG_URL が本番シートなので、手元で操作すると実データに混ざる。テスト時はページ側で `window.logUsage=()=>{}` にしてから操作する。
+- Apps Script を curl で試す時は `-X POST` を付けない（リダイレクト先にPOSTして 411 になる）。Git Bash からの日本語は文字化けする。
 
 ### 連携（kifu.html → index.html）
 - 共有キュー localStorage `bankubari.pendingRatings.v1`（`[{name, rating}]`、同名は最新で上書き）。
@@ -99,13 +126,15 @@
 - リポジトリ: `kokikurozu/shogi_member_tool`。GitHub Pages 有効化済み（Deploy from a branch, main / root）。`.nojekyll` あり。
 - URL: `https://kokikurozu.github.io/shogi_member_tool/`。index・kifu とも動作確認済み。
 - **解決した問題**: 棋譜ページの「SharedArrayBuffer is not defined」。原因は commit 9407747 の Pages ビルドが失敗（`building` のまま停止）し、CDN参照の古い kifu.html が配信され続けていたこと。commit 2e23a52 の push で再ビルド成功、全ファイル200・バイナリ一致を確認。
+- ローカル検証用サーバ: scratchpad の `tools/coi_server.py <root> <port> [--coi]`（COOP/COEP付与・no-store）。ポート 8765 は別アプリが使用中なので使わない。
 - 今後デプロイが反映されない時の確認: `gh api repos/kokikurozu/shogi_member_tool/pages/builds/latest` と Actions の「pages build and deployment」の結果を見る。ブラウザ側は Console で `crossOriginIsolated` が true か（false ならハードリロード / SW unregister / Clear site data）。
 
 ## 6. 次にやること（優先順）
 1. ~~デプロイ確認~~ 済（§5）。
 2. ~~NNUE化~~ 済（§3「NNUE化」）。
 3. **較正**: floodgate 公開棋譜で「平均勝率損失 → レート」を回帰、暫定バンドを実レート換算に。
-4. （任意）複数相手スロットに対する名簿順探索（頑健な名簿）。今は過剰適合の単一相手最適化のみ。
+4. ~~（任意）頑健な名簿~~ 汎用名簿3種で対応済み（§3「汎用名簿」）。仮想の相手は独立乱数なので、実際の相手名簿の分布で作る余地はある。
+5. 利用記録を見て、使われ方に合わせて改善（スプレッドシートの端末番号で並べ替え／GoatCounter のグラフ）。
 
 ## 7. ライセンス（配布時の義務）
 - エンジン（やねうら王WASM, `@mizarjp/yaneuraou.material`）＝**GPLv3**。自己ホスト配布にあたり:

@@ -464,6 +464,12 @@ async function tryUnlock(){
 }
 document.getElementById("unlock").addEventListener("click", tryUnlock);
 document.getElementById("pw").addEventListener("keydown", e=>{ if(e.key==="Enter") tryUnlock(); });
+// パスワード画面を使うか。false の間は開いてすぐ使える（戻す時は true に）
+const REQUIRE_PASSWORD = false;
+if(!REQUIRE_PASSWORD){
+  document.getElementById("gate").style.display="none";
+  document.getElementById("app").classList.add("open");
+}
 
 /* ========= 計算(team_order.py / rating_models.py と同一ロジック) ========= */
 function erf(x){ const s=x<0?-1:1; x=Math.abs(x); const t=1/(1+0.3275911*x);
