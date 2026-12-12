@@ -126,6 +126,7 @@
 
 ## 5. 現在のデプロイ状態
 - **2026-12-12 から公開先は Netlify**: `https://shogi-member-tool.netlify.app/`（プロジェクト名 shogi-member-tool、GitHub の main と連携し push で自動デプロイ、ビルドなし）。`_headers` で COOP/COEP(credentialless) を付与（coi-serviceworker は保険で残す）。目的は URL に GitHub アカウント名を出さないこと。index のリンクは Netlify の絶対URL。
+- **作業は `dev` ブランチに push し、一通り終わったら main にマージして公開**（作者の指示、2026-12-12）。main への push ごとに Netlify の本番デプロイ＝無料枠300クレジット中15を消費するため。dev は Netlify・GitHub Pages とも公開されない（確認済み）。
 - 以下は GitHub Pages 時代の記録。
 
 ## 5-旧. GitHub Pages のデプロイ状態（2026-12-12 解決済み）
