@@ -181,6 +181,33 @@
   .appear .meter{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-left:6px;overflow:hidden}
   .appear .meter i{display:block;height:100%;background:var(--ai)}
   .hidden{display:none!important}
+
+  /* ===== スマホ向け（幅640px以下） ===== */
+  @media(max-width:640px){
+    #app{padding:16px 10px 60px}
+    .panel{padding:12px}
+    input,select{font-size:16px}               /* iOSの入力時ズームを防ぐ */
+    button{padding:8px 12px}
+    table.roster td{padding:3px 2px}
+    table.roster td.n{width:18px;font-size:11px}
+    table.roster td.mv{width:30px}
+    table.roster td.mv button{width:28px;height:20px;font-size:11px;line-height:18px}
+    table.roster input.name{min-width:4.5em;padding:6px 6px}
+    table.roster input.rate{width:60px;padding:6px 5px}
+    table.roster td.rng{width:auto}
+    .strip{gap:1px}
+    .strip .cell{width:6px;height:12px}
+    .strip .lab{display:none}
+    .board-row{gap:6px}
+    .koma{width:calc((100% - 18px)/4);padding-left:0;padding-right:0}
+    .koma .nm{font-size:13px}
+    .koma .rt{font-size:10px}
+    .koma .wp{font-size:12px}
+    .rank{grid-template-columns:28px 1fr;gap:6px 10px;padding:10px 12px}
+    .rank .no{font-size:18px;grid-row:span 2}
+    .rank .stat{text-align:left;white-space:normal}
+    .appear td.r .meter{width:36px}
+  }
 </style>
 
 <!-- ============ パスワード ============ -->
