@@ -58,6 +58,10 @@
   pre{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:13.5px;overflow-x:auto;margin:8px 0}
   dl dt{font-weight:700;margin-top:16px}
   dl dd{margin:4px 0 0 0;color:#cdd3dd}
+  ol.steps>li>b:first-child{display:block}
+  ol.steps>li b:not(:first-child){display:inline}
+  ol.steps>li .hl{display:block;color:var(--shu);font-weight:700;margin:2px 0 4px}
+  ol.steps>li{font-size:15px;line-height:1.7}
   footer{margin-top:50px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
   @media(max-width:640px){
     .wrap{padding:22px 14px 70px}
@@ -90,46 +94,19 @@
   <h1>注意事項</h1>
   <p class="lead">使う前に一度読んでください。</p>
 
-  <nav aria-label="目次">
-    <a href="#order">オーダーについて</a><a href="#rating">推定レート</a><a href="#change">変更について</a><a href="#log">利用記録</a><a href="#license">免責・ライセンス</a>
-  </nav>
-
-  <h2 id="order">オーダーは気休めです</h2>
-  <div class="note warn"><b>あなたの一番の貢献は、目の前の一局に勝つことです。</b></div>
-  <ul>
-    <li>このツールが出す勝率は「全員がレートどおりに指した場合」の見込みにすぎません。オーダーの工夫で動く勝率は、ほんの数％です。</li>
-    <li>当日の調子や相性、持ち時間などは計算に入っていません。結果は参考程度にして、最終的なオーダーは人が決めてください。</li>
-    <li>オーダーを気にするより、一局一局に集中してください。</li>
-  </ul>
-
-  <h2 id="rating">推定レートについて</h2>
-  <ul>
-    <li>棋譜から出すレートは、悪手の量（平均勝率損失）から出した<b>暫定的な目安</b>です。実際のレート（81道場・将棋ウォーズ等）への合わせ込み（較正）はまだ済んでいません。</li>
-    <li>ブラウザ版のエンジンは読みが浅いので、<b>正確に測りたい時は手元のPCの将棋AIで解析</b>し、出たレートを貼り付けるのがおすすめです。</li>
-    <li>1〜2局だけだとブレが大きいです。<b>できるだけ複数局</b>で見てください。相手が極端に弱い・強い対局、短い対局、時間切れ寸前の対局は数字が偏ります。</li>
-    <li>分かっている実際のレートがあるなら、推定より<b>そちらを優先</b>してください。</li>
-  </ul>
-
-  <h2 id="change">変更について</h2>
-  <ul>
-    <li>このツールは、<b>開発者の判断で予告なく変更</b>されます。機能・画面・計算方法が変わったり、公開をやめたりすることがあります。</li>
-    <li>変更によって、同じ入力でも以前と結果が変わることがあります。</li>
-  </ul>
-
-  <h2 id="log">利用記録について</h2>
-  <ul>
-    <li>ツールの改善のため、<b>使った操作とその内容を開発者が記録</b>しています。誰が使ったか（アカウントや連絡先）は記録しません。</li>
-    <li>記録する内容：ページを開いたこと、押したボタン、<b>最適化に使った名簿（名前・レート）・相手の想定オーダー・結果</b>、<b>棋譜解析に使った棋譜の本文・選手名・推定レート</b>、貼り付けたレート、端末の種類（スマホ／PCなど）。</li>
-    <li>同じ端末からの利用かどうかを見分けるため、<b>端末ごとのランダムな番号</b>（例：<code>a3f9c2d1</code>）を記録に付けています。番号はでたらめな文字列で、そこから誰かは分かりません。</li>
-    <li>記録は開発者のGoogleスプレッドシートに保存され、開発者だけが見られます。部外に公開することはありません。</li>
-    <li>知られたくない名前や棋譜は入力しないでください（あだ名でも動きます）。</li>
-  </ul>
-
-  <h2 id="license">免責・ライセンス</h2>
-  <ul>
-    <li>部内で使うために個人で作ったツールです。計算結果を使ったことで生じた結果について、開発者は責任を負えません。</li>
-    <li>棋譜解析エンジン：やねうら王 WebAssembly版（GPLv3, <a href="https://github.com/yaneurao/YaneuraOu">yaneurao/YaneuraOu</a>）。評価関数：tanuki-『Háo』（GPLv3, <a href="https://github.com/nodchip/tanuki-">nodchip/tanuki-</a>）。</li>
-  </ul>
+  <ol class="steps">
+    <li><b>オーダーは気休めです</b>
+      <span class="hl">あなたの一番の貢献は、目の前の一局に勝つことです。</span>
+      勝率は「レートどおりに指した場合」の見込みで、オーダーで動くのは数％。最終的なオーダーは人が決めてください。</li>
+    <li><b>推定レートは目安です</b>
+      棋譜からのレートは暫定です（実レートへの合わせ込みは未実施）。正確に測るなら<b>手元のPCの将棋AI</b>で解析を。1〜2局ではブレるので複数局で。実レートが分かればそちらを優先。</li>
+    <li><b>予告なく変わります</b>
+      機能・画面・計算方法は開発者の判断で変更されます。同じ入力でも結果が変わることがあります。</li>
+    <li><b>使い方を記録しています</b>
+      押したボタン、最適化に使った名簿（名前・レート）と結果、棋譜解析の棋譜と推定レート、端末の種類、端末ごとのランダムな番号を、開発者のGoogleスプレッドシートに記録します。誰かは分かりません。見るのは開発者だけです。知られたくない名前や棋譜は入れないでください。</li>
+    <li><b>免責・ライセンス</b>
+      部内用に個人で作ったツールで、結果について責任は負えません。エンジン：やねうら王 WebAssembly版（GPLv3, <a href="https://github.com/yaneurao/YaneuraOu">yaneurao/YaneuraOu</a>）。評価関数：tanuki-『Háo』（GPLv3, <a href="https://github.com/nodchip/tanuki-">nodchip/tanuki-</a>）。</li>
+  </ol>
 
   <footer>
     <a href="index.html">団体戦オーダーへ</a> ・ <a href="kifu.html">棋譜からレート推定へ</a> ・ <a href="guide.html">使い方へ</a>
