@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<!-- 使い方ページ（団体戦オーダー＋棋譜からレート推定）。リポジトリ直下に置く。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>使い方 — 大学将棋 団体戦オーダー</title>
+<style>
+  :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
+    --muted:#8C97A8;--dim:#5C6674;--shu:#E24B3A;--ai:#5B79CC;--ok:#3FB27F;--gold:#C9A24B;
+    --mono:ui-monospace,Menlo,Consolas,monospace;--serif:"Noto Serif JP","Yu Mincho",serif;--sans:"Noto Sans JP",system-ui,sans-serif;}
+  *{box-sizing:border-box;min-width:0}
+  html{scroll-padding-top:64px}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.75;overflow-x:clip}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 20px 90px}
+  h1{font-family:var(--serif);font-size:34px;line-height:1.2;margin:0 0 8px}
+  h1 span{color:var(--shu)}
+  .lead{color:var(--muted);margin:0 0 22px}
+  nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+    display:flex;gap:6px;overflow-x:auto;padding:10px 0;margin-bottom:8px}
+  nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+  nav a:hover{border-color:var(--ai)}
+  h2{font-family:var(--serif);font-size:25px;margin:44px 0 6px;padding-top:6px}
+  h2 small{display:block;font-family:var(--sans);font-size:14px;color:var(--muted);font-weight:400;margin-top:2px}
+  h3{font-size:17px;margin:26px 0 6px;color:var(--gold)}
+  p{margin:8px 0}
+  a{color:var(--ai)}
+  code,.k{font-family:var(--mono);font-size:13.5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+  .btn{display:inline-block;font-size:13.5px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:0 8px;white-space:nowrap}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:18px 0 6px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;text-decoration:none;color:var(--ink);display:block}
+  .card:hover{border-color:var(--ai)}
+  .card b{font-family:var(--serif);font-size:19px;display:block}
+  .card span{color:var(--muted);font-size:14px}
+  ol.steps{list-style:none;counter-reset:s;padding:0;margin:14px 0}
+  ol.steps>li{counter-increment:s;position:relative;padding:12px 14px 12px 52px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+  ol.steps>li::before{content:counter(s);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;
+    background:var(--shu);color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+  ol.steps>li b{display:block}
+  ul{padding-left:1.3em;margin:8px 0}
+  li{margin:3px 0}
+  .note{background:var(--panel2);border-left:3px solid var(--gold);border-radius:0 8px 8px 0;padding:10px 14px;margin:14px 0;font-size:15px}
+  .note.warn{border-left-color:var(--shu)}
+  table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:13px}
+  td:first-child{white-space:nowrap}
+  .scroll{overflow-x:auto}
+  pre{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:13.5px;overflow-x:auto;margin:8px 0}
+  dl dt{font-weight:700;margin-top:16px}
+  dl dd{margin:4px 0 0 0;color:#cdd3dd}
+  footer{margin-top:50px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+  @media(max-width:640px){
+    .wrap{padding:22px 14px 70px}
+    h1{font-size:27px}
+    h2{font-size:21px}
+    /* 表は「見出し→説明」の縦並びに */
+    table,tbody,tr,td{display:block;width:100%}
+    tr:first-child{display:none}
+    tr{border-bottom:1px solid var(--line);padding:8px 0}
+    td{border:0;padding:2px 0}
+    td:first-child{white-space:normal;font-weight:700;color:var(--gold)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>使い方 — 団体戦<span>オーダー</span>ツール</h1>
+  <p class="lead">7人制の団体戦で、名簿から出場7人をどう選ぶかをレートから計算するツールです。ブラウザで開くだけで、インストールは要りません。PCでもスマホでも使えます。</p>
+
+  <div class="cards">
+    <a class="card" href="index.html"><b>団体戦オーダー</b><span>名簿とレートを入れて、勝ちやすい7人の選び方を出す（本体）</span></a>
+    <a class="card" href="kifu.html"><b>棋譜からレート推定</b><span>棋譜(KIF)を解析して、レートの目安を出す</span></a>
+  </div>
+
+  <nav aria-label="目次">
+    <a href="#start">はじめに</a>
+    <a href="#order">オーダーを出す</a>
+    <a href="#result">結果の見方</a>
+    <a href="#roster">名簿の並べ方</a>
+    <a href="#rating">レートの入れ方</a>
+    <a href="#kifu">棋譜解析</a>
+    <a href="#save">保存</a>
+    <a href="#faq">困ったとき</a>
+  </nav>
+
+  <h2 id="start">はじめに<small>このツールの前提</small></h2>
+  <ul>
+    <li>名簿は14人。提出した<b>名簿の順番は変えられません</b>。各試合では、この中から7人を<b>選ぶだけ</b>です（並びは名簿順のまま）。</li>
+    <li>選んだ7人の1番目が1将、2番目が2将…と対局し、<b>7盤中4勝</b>でチームの勝ちです。</li>
+    <li>ツールは全3432通りの選び方を調べ、相手の想定オーダーに対して勝率が一番高いものを出します。</li>
+    <li>団体戦オーダーのページは、部内で共有されたパスワードで開きます。</li>
+  </ul>
+  <div class="note">勝率に効くのは、<b>レートの正確さ ＞ 相手オーダーの読み ＞＞ 名簿の並び</b> の順です。まずはレートをきちんと入れるのが一番大事です。</div>
+
+  <h2 id="order">オーダーを出す<small>団体戦オーダーのページ</small></h2>
+  <ol class="steps">
+    <li><b>自チーム名簿を入れる</b>名前とレートを14人分。上から1番目が名簿の1番です。<span class="btn">▲</span><span class="btn">▼</span>で順番を入れ替えられます。初めてなら<span class="btn">レート降順に整列</span>がおすすめです。</li>
+    <li><b>相手チーム名簿を入れる</b>相手の14人の名前とレート。分からない人は近いレートで仮に入れておきます。</li>
+    <li><b>相手の想定オーダーを決める</b>「レート順で自動生成」で件数（1〜10件）を選ぶと、相手が出してきそうな7人の組み合わせと出現確率が自動で入ります。読みがあるなら「手動」にして、チップ（相手の名前）を押して7人を選び、出現確率を書き換えます。<span class="btn">＋ 想定オーダーを追加</span>で案を増やせます。確率の合計は自動で100%に直されます。</li>
+    <li><b>設定を確認する</b>勝率モデルは通常「81dojo (正規CDF)」のままで大丈夫です。目的は「チーム勝率 (4勝以上)」が基本。とにかく1つでも多く勝ちたい時は「期待勝ち盤数」にします。</li>
+    <li><b><span class="btn">最適化する</span>を押す</b>下に推奨オーダーと候補が出ます。</li>
+  </ol>
+
+  <h2 id="result">結果の見方</h2>
+  <div class="scroll"><table>
+    <tr><th>表示</th><th>意味</th></tr>
+    <tr><td>推奨オーダー</td><td>勝率が一番高い7人。「最強7人 → 第1位」は、レート上位7人をそのまま出した場合と比べて何%上がるか。</td></tr>
+    <tr><td>説明文</td><td>上位7人から誰を外して誰を入れたか、それで何将の勝率がどう変わるかを日本語で説明します。</td></tr>
+    <tr><td>赤と青のバー</td><td>自チームと相手の勝率。</td></tr>
+    <tr><td>駒の形のタイル</td><td>一番ありそうな相手案に対する、盤ごとの選手と勝率。</td></tr>
+    <tr><td>候補オーダー</td><td>上位の選び方の一覧。押すと上の表示がその候補に切り替わります。「最悪」は、相手案の中で一番苦しい場合の勝率です。</td></tr>
+    <tr><td>最強7人以外の出現率</td><td>相手案ごとに一番良い7人を選び直した時、レート上位7人以外を出すのが最善になる確率。選手ごとの「出場率」も出ます。色付きは「上位7人なのに外れることがある人」「控えなのに出番がある人」。</td></tr>
+    <tr><td>相手案ごとの内訳</td><td>押すと開きます。相手案ごとの盤別の対戦と勝率。</td></tr>
+  </table></div>
+
+  <h2 id="roster">名簿の並べ方<small>名簿を提出する前に</small></h2>
+  <p>選び方を毎回最適にするなら、<b>名簿の並びで勝率はほとんど変わりません</b>。迷ったら<span class="btn">レート降順に整列</span>で十分です。各行の右の帯は、その位置の選手が立てる盤の範囲です（真ん中の7・8番は1〜7将すべてに立てて、両端は盤が固定）。</p>
+  <div class="scroll"><table>
+    <tr><th>ボタン</th><th>どんな並びか</th></tr>
+    <tr><td><span class="btn">レート降順に整列</span></td><td>強い順。読みやすく、上位7人がそのまま強い順に並ぶ安全な既定。</td></tr>
+    <tr><td><span class="btn">交互配置に整列</span></td><td>上位7人と控えを交互に。勝率は降順と同じで、当日の入れ替えが分かりやすい並び。</td></tr>
+    <tr><td><span class="btn">相手に合わせて配置を最適化</span></td><td>今入れている相手に一番強い並び。その相手に合わせすぎるので、他の相手には最適とは限りません。</td></tr>
+    <tr><td><span class="btn">選択肢が多い</span></td><td>相手に合わせない汎用名簿。いろいろな相手に対して、最善に近い選び方がたくさん残る並び。</td></tr>
+    <tr><td><span class="btn">主力の盤の幅</span></td><td>汎用名簿。強い人ほど真ん中に置いて、どの盤にも立てるようにする並び。</td></tr>
+    <tr><td><span class="btn">平均して強い</span></td><td>汎用名簿。いろいろな相手に対する平均勝率が一番高い並び。ただし最善に近い選び方は少なめ。</td></tr>
+  </table></div>
+  <p>汎用名簿の3つは、自チームのレートの分布から作った仮想の相手32チームで比べています。押した後、上に「レート降順と比べてどれだけ変わったか」が出ます。</p>
+  <div class="note">相手名簿の<span class="btn">配置をバラバラにする</span>は、相手の名簿順をシャッフルして「並びが変わっても結果がどう動くか」を試すためのボタンです。</div>
+
+  <h2 id="rating">レートの入れ方<small>3つの方法</small></h2>
+  <h3>1. 名簿に直接入力</h3>
+  <p>81dojoなど、分かっているレートをそのまま入れます。</p>
+  <h3>2. まとめて貼り付け</h3>
+  <p><span class="btn">レートを貼り付け</span>を押し、<code>名前 レート</code> を1行ずつ貼って<span class="btn">反映する</span>。名前が名簿（自チーム・相手どちらでも）と一致した人のレートが更新されます。区切りは空白・カンマ・タブのどれでも大丈夫です。</p>
+<pre>田中 1490
+相手A,1580
+相手B	1640</pre>
+  <h3>3. 棋譜解析から取り込む</h3>
+  <p>次の「棋譜解析」で出した推定レートを、<span class="btn">棋譜解析の結果を取り込む</span>で反映します。</p>
+
+  <h2 id="kifu">棋譜解析<small>棋譜からレート推定のページ</small></h2>
+  <ol class="steps">
+    <li><b>ページを開いて「エンジン準備完了」を待つ</b>初回だけ評価関数（約30MB）をダウンロードします。スマホならWi-Fiで。2回目からは速く開きます。</li>
+    <li><b>棋譜を入れる</b>KIF形式をテキスト欄に貼るか、「KIFファイル」で選びます。81dojo などの棋譜ファイル（Shift_JIS でも可）が読めます。</li>
+    <li><b>選手名と手番を選ぶ</b>「解析する選手名」に名簿と同じ名前を入れ、「この選手の手番」で先手か後手を選びます。</li>
+    <li><b><span class="btn">解析する</span>を押す</b>1局で数秒〜数十秒。「1局面あたりの探索ノード」を増やすと精密になりますが遅くなります。スマホは「50,000（速い）」がおすすめです。</li>
+    <li><b>オーダーのページへ送る</b><span class="btn">編成ツールへ送る</span>を押してから、オーダーのページで<span class="btn">棋譜解析の結果を取り込む</span>。名前が一致した人のレートが変わります。</li>
+  </ol>
+  <dl>
+    <dt>平均勝率損失</dt><dd>1手ごとに、最善手と比べて勝率をどれだけ落としたかの平均。小さいほど正確に指せています。</dd>
+    <dt>悪手率</dt><dd>1手で勝率を20%以上落とした手の割合。</dd>
+    <dt>推定棋力・暫定レート</dt><dd>上の数字から出したレートの目安。<b>まだ実際のレートとの対応づけ（較正）をしていない暫定値</b>なので、本当のレートが分かる人はそちらを優先し、送る前に数字を手で直してください。</dd>
+  </dl>
+  <div class="note">評価方式は「NNUE評価（推奨）」のままで使ってください。「駒得評価」は駒の損得しか見ないので、レートの推定には向きません。1局だけだと数字がぶれるので、数局の平均で見るのがおすすめです。</div>
+  <div class="note warn">オーダーのページを Claude アプリなど別の場所で開いている時は、<span class="btn">棋譜解析の結果を取り込む</span>では届きません。棋譜ページの<span class="btn">コピー</span>で「名前 レート」をコピーし、オーダーのページの<span class="btn">レートを貼り付け</span>に貼ってください。</div>
+
+  <h2 id="save">保存<small>入力したデータを残す</small></h2>
+  <ul>
+    <li><b>自動保存</b>：入力はブラウザに自動で保存され、次に開いた時に戻ります。</li>
+    <li><b>名前を付けて保存</b>：対戦名（例：A大戦）を入れて<span class="btn">保存</span>。「保存済みスロット」から<span class="btn">読込</span>・<span class="btn">削除</span>できます。相手ごとに残しておくと便利です。</li>
+    <li><b>ファイルに残す・他の人に渡す</b>：<span class="btn">JSON書出</span>でファイルに保存、<span class="btn">JSON読込</span>で読み込み。ダウンロードできない環境では<span class="btn">JSONコピー</span>で中身をコピーしてメモなどに貼っておけます。</li>
+  </ul>
+  <div class="note warn">保存は<b>その端末のそのブラウザの中だけ</b>です。PCとスマホの間や、部員同士では共有されません。他の人に渡す時は JSON を使ってください。</div>
+
+  <h2 id="faq">困ったとき</h2>
+  <dl>
+    <dt>棋譜ページで「エンジン読み込み失敗」と出る</dt>
+    <dd>ページを再読み込みしてください。直らなければ Ctrl+Shift+R（スマホはタブを閉じて開き直す）。最初の1回は自動でもう一度読み込まれることがあります。</dd>
+    <dt>「名簿に無い名前は未反映」と出る</dt>
+    <dd>棋譜ページの選手名と名簿の名前が一字一句同じか確認してください（全角・半角、空白も区別されます）。</dd>
+    <dt>入れたはずのデータが消えた</dt>
+    <dd>別のブラウザや別の端末で開いていないか確認してください。シークレットモードでは閉じると消えます。大事な対戦は JSON で残しておくと安心です。</dd>
+    <dt>勝率の計算はどうなっている？</dt>
+    <dd>レート差から1局の勝率を出し（81dojoモデル：σ=285 の正規分布。差192点で75%）、7盤のうち4勝以上する確率を計算しています。「Elo」は差200点で約76%になる別の式で、結果はほぼ同じです。</dd>
+    <dt>スマホで使える？</dt>
+    <dd>どちらのページもスマホで使えます。棋譜解析はPCの方が速いです。</dd>
+  </dl>
+
+  <footer>
+    棋譜解析エンジン：やねうら王 WebAssembly版（GPLv3, <a href="https://github.com/yaneurao/YaneuraOu">yaneurao/YaneuraOu</a>）。評価関数：tanuki-『Háo』（GPLv3, <a href="https://github.com/nodchip/tanuki-">nodchip/tanuki-</a>）。<br>
+    <a href="index.html">団体戦オーダーへ</a> ・ <a href="kifu.html">棋譜からレート推定へ</a>
+  </footer>
+</div>
+</body>
+</html>
