@@ -231,7 +231,15 @@ async function initEngine(mode){
       await new Promise(r=>setTimeout(r,4000));
       if(seq!==initSeq) return;
     }
-    if(!self.crossOriginIsolated) throw new Error("SharedArrayBuffer が無効です（ページを再読み込みしてください。直らなければ Ctrl+Shift+R）");
+    if(!self.crossOriginIsolated){
+      // LINE など、アプリの中で開いたブラウザは対応していないことが多い（再読み込みでは直らない）
+      const u=navigator.userAgent;
+      const inApp=/ Line\/|Instagram|FBAN|FBAV|FB_IAB|Twitter/i.test(u) || (/Android/.test(u)&&/; wv\)/.test(u))
+        || (/iPhone|iPad|iPod/.test(u) && !/Safari\//.test(u));
+      throw new Error(inApp
+        ? "このアプリの中のブラウザでは棋譜解析が動きません。メニューの「ブラウザで開く」などで、Chrome または Safari で開き直してください。"
+        : "このブラウザでは棋譜解析に必要な機能（SharedArrayBuffer）が使えません。ページを再読み込みし、直らなければ Chrome または Safari で開いてください。");
+    }
     setSt("load","エンジン読み込み中…");
     await loadScript(def.script);
     if(typeof self[def.factory]!=="function") throw new Error("エンジンのスクリプトが読み込めませんでした");

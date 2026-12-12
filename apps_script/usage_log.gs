@@ -6,7 +6,7 @@
  */
 const SPREADSHEET_ID = "";   // 空ならこのスクリプトが入っているスプレッドシートに書く
 const SHEET_NAME = "log";
-const HEADERS = ["日時", "端末番号", "ページ", "操作", "要約", "端末", "起動方法", "詳細(JSON)"];
+const HEADERS = ["日時", "端末番号", "ページ", "操作", "要約", "端末", "起動方法", "詳細(JSON)", "ブラウザ", "開いたURL"];
 // 「表示中のオーダーを記録」ボタンの内容は、読みやすい形で別シートにも1行ずつ残す
 const ORDER_SHEET = "オーダー記録";
 const ORDER_HEADERS = ["日時", "端末番号", "対戦名", "1将", "2将", "3将", "4将", "5将", "6将", "7将",
@@ -27,6 +27,8 @@ function doPost(e) {
       sh = ss.insertSheet(SHEET_NAME);
       sh.appendRow(HEADERS);
       sh.setFrozenRows(1);
+    } else if (sh.getLastColumn() < HEADERS.length) {
+      sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);   // 後から増やした列の見出しを足す
     }
     sh.appendRow([
       new Date(),
@@ -34,6 +36,7 @@ function doPost(e) {
       cell(d.page), cell(d.action), cell(d.summary), cell(d.device),
       d.standalone ? "ホーム画面アプリ" : "ブラウザ",
       cell(d.data == null ? "" : JSON.stringify(d.data)),
+      cell(d.browser), cell(d.host),
     ]);
     if (d.action === "オーダーを記録" && d.data && d.data.record) {
       const r = d.data.record;

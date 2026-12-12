@@ -23,6 +23,25 @@
     return kind + "(" + os + ")";
   }
 
+  // ブラウザの種類（LINE などアプリ内のブラウザでは棋譜解析が動かないので、見分けられるようにする）
+  function browser() {
+    const u = navigator.userAgent, v = re => { const m = u.match(re); return m ? " " + m[1] : ""; };
+    if (/ Line\//i.test(u)) return "LINE(アプリ内)";
+    if (/Instagram/.test(u)) return "Instagram(アプリ内)";
+    if (/FBAN|FBAV|FB_IAB/.test(u)) return "Facebook(アプリ内)";
+    if (/Twitter|TwitterAndroid/.test(u)) return "X(アプリ内)";
+    if (/Android/.test(u) && /; wv\)/.test(u)) return "Androidアプリ内";
+    if (/SamsungBrowser/.test(u)) return "Samsung Internet" + v(/SamsungBrowser\/(\d+)/);
+    if (/EdgA?\/|EdgiOS/.test(u)) return "Edge" + v(/Edg(?:A|iOS)?\/(\d+)/);
+    if (/OPR\//.test(u)) return "Opera" + v(/OPR\/(\d+)/);
+    if (/Firefox|FxiOS/.test(u)) return "Firefox" + v(/(?:Firefox|FxiOS)\/(\d+)/);
+    if (/CriOS/.test(u)) return "Chrome" + v(/CriOS\/(\d+)/);
+    if (/Chrome\//.test(u)) return "Chrome" + v(/Chrome\/(\d+)/);
+    if (/iPhone|iPad|iPod|Macintosh/.test(u) && !/Safari\//.test(u)) return "iOSアプリ内";
+    if (/Safari\//.test(u)) return "Safari" + v(/Version\/(\d+)/);
+    return "その他";
+  }
+
   // 端末ごとのランダムな番号(誰かは分からない。同じ端末・同じブラウザなら同じ番号)
   function deviceId() {
     const K = "bankubari.deviceId.v1";
@@ -39,7 +58,8 @@
 
   window.logUsage = function (action, data, summary) {
     try {
-      const rec = { id: deviceId(), page, action, summary: summary || "", data: data == null ? null : data, device: device(), standalone };
+      const rec = { id: deviceId(), page, action, summary: summary || "", data: data == null ? null : data, device: device(), standalone,
+        browser: browser(), host: location.host };
       if (action !== "ページを開いた" && window.goatcounter && window.goatcounter.count)
         window.goatcounter.count({ path: page + "/" + action, title: action, event: true });
       if (!LOG_URL) { console.debug("[利用記録]", rec); return; }
