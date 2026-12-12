@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<!-- 注意事項ページ（団体戦オーダー＋棋譜からレート推定）。リポジトリ直下に置く。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ホーム画面に追加してアプリとして使うための設定(PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0E1116">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="団体戦オーダー">
+<title>注意事項 — 大学将棋 団体戦オーダー</title>
+<style>
+  :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
+    --muted:#8C97A8;--dim:#5C6674;--shu:#E24B3A;--ai:#5B79CC;--ok:#3FB27F;--gold:#C9A24B;
+    --mono:ui-monospace,Menlo,Consolas,monospace;--serif:"Noto Serif JP","Yu Mincho",serif;--sans:"Noto Sans JP",system-ui,sans-serif;}
+  *{box-sizing:border-box;min-width:0}
+  html{scroll-padding-top:64px}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.75;overflow-x:clip}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 20px 90px}
+  h1{font-family:var(--serif);font-size:34px;line-height:1.2;margin:0 0 8px}
+  h1 span{color:var(--shu)}
+  .lead{color:var(--muted);margin:0 0 22px}
+  nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+    display:flex;gap:6px;overflow-x:auto;padding:10px 0;margin-bottom:8px}
+  nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+  nav a:hover{border-color:var(--ai)}
+  h2{font-family:var(--serif);font-size:25px;margin:44px 0 6px;padding-top:6px}
+  h2 small{display:block;font-family:var(--sans);font-size:14px;color:var(--muted);font-weight:400;margin-top:2px}
+  h3{font-size:17px;margin:26px 0 6px;color:var(--gold)}
+  p{margin:8px 0}
+  a{color:var(--ai)}
+  code,.k{font-family:var(--mono);font-size:13.5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+  .btn{display:inline-block;font-size:13.5px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:0 8px;white-space:nowrap}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:18px 0 6px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;text-decoration:none;color:var(--ink);display:block}
+  .card:hover{border-color:var(--ai)}
+  .card b{font-family:var(--serif);font-size:19px;display:block}
+  .card span{color:var(--muted);font-size:14px}
+  ol.steps{list-style:none;counter-reset:s;padding:0;margin:14px 0}
+  ol.steps>li{counter-increment:s;position:relative;padding:12px 14px 12px 52px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+  ol.steps>li::before{content:counter(s);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;
+    background:var(--shu);color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+  ol.steps>li b{display:block}
+  ul{padding-left:1.3em;margin:8px 0}
+  li{margin:3px 0}
+  .note{background:var(--panel2);border-left:3px solid var(--gold);border-radius:0 8px 8px 0;padding:10px 14px;margin:14px 0;font-size:15px}
+  .note.warn{border-left-color:var(--shu)}
+  table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500;font-size:13px}
+  td:first-child{white-space:nowrap}
+  .scroll{overflow-x:auto}
+  pre{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:13.5px;overflow-x:auto;margin:8px 0}
+  dl dt{font-weight:700;margin-top:16px}
+  dl dd{margin:4px 0 0 0;color:#cdd3dd}
+  footer{margin-top:50px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+  @media(max-width:640px){
+    .wrap{padding:22px 14px 70px}
+    h1{font-size:27px}
+    h2{font-size:21px}
+    /* 表は「見出し→説明」の縦並びに */
+    table,tbody,tr,td{display:block;width:100%}
+    tr:first-child{display:none}
+    tr{border-bottom:1px solid var(--line);padding:8px 0}
+    td{border:0;padding:2px 0}
+    td:first-child{white-space:normal;font-weight:700;color:var(--gold)}
+  }
+
+  /* ===== 共通リンクバー(全ページ共通) ===== */
+  .topbar{position:relative;z-index:1000;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:8px 14px;background:#0A0D12;border-bottom:1px solid #2B333F;font-family:"Noto Sans JP",system-ui,sans-serif}
+  .topbar .tb-brand{font-weight:700;font-size:14px;color:#EAEDF3;margin-right:auto;white-space:nowrap}
+  .topbar .tb-brand b{color:#E24B3A}
+  .topbar a.tb{color:#EAEDF3;text-decoration:none;font-size:13.5px;line-height:1;padding:9px 12px;border-radius:999px;
+    border:1px solid #2B333F;background:#171B23;white-space:nowrap}
+  .topbar a.tb:hover{border-color:#5B79CC}
+  .topbar a.tb.on{background:#E24B3A;border-color:#E24B3A;color:#fff;font-weight:700}
+  @media(max-width:480px){.topbar{padding:7px 10px}.topbar .tb-brand{display:none}.topbar a.tb{flex:1;text-align:center;padding:10px 6px}}
+</style>
+<script src="usage-log.js"></script> <!-- 利用記録(notes.html参照) -->
+</head>
+<body>
+<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb" href="index.html">オーダー</a><a class="tb" href="kifu.html">棋譜解析</a><a class="tb" href="guide.html">使い方</a><a class="tb on" href="notes.html" aria-current="page">注意事項</a></div>
+<div class="wrap">
+  <h1>注意事項</h1>
+  <p class="lead">使う前に一度読んでください。</p>
+
+  <nav aria-label="目次">
+    <a href="#order">オーダーについて</a><a href="#rating">推定レート</a><a href="#change">変更について</a><a href="#log">利用記録</a><a href="#license">免責・ライセンス</a>
+  </nav>
+
+  <h2 id="order">オーダーは気休めです</h2>
+  <div class="note warn"><b>あなたの一番の貢献は、目の前の一局に勝つことです。</b></div>
+  <ul>
+    <li>このツールが出す勝率は「全員がレートどおりに指した場合」の見込みにすぎません。オーダーの工夫で動く勝率は、ほんの数％です。</li>
+    <li>当日の調子や相性、持ち時間などは計算に入っていません。結果は参考程度にして、最終的なオーダーは人が決めてください。</li>
+    <li>オーダーを気にするより、一局一局に集中してください。</li>
+  </ul>
+
+  <h2 id="rating">推定レートについて</h2>
+  <ul>
+    <li>棋譜から出すレートは、悪手の量（平均勝率損失）から出した<b>暫定的な目安</b>です。実際のレート（81道場・将棋ウォーズ等）への合わせ込み（較正）はまだ済んでいません。</li>
+    <li>ブラウザ版のエンジンは読みが浅いので、<b>正確に測りたい時は手元のPCの将棋AIで解析</b>し、出たレートを貼り付けるのがおすすめです。</li>
+    <li>1〜2局だけだとブレが大きいです。<b>できるだけ複数局</b>で見てください。相手が極端に弱い・強い対局、短い対局、時間切れ寸前の対局は数字が偏ります。</li>
+    <li>分かっている実際のレートがあるなら、推定より<b>そちらを優先</b>してください。</li>
+  </ul>
+
+  <h2 id="change">変更について</h2>
+  <ul>
+    <li>このツールは、<b>開発者の判断で予告なく変更</b>されます。機能・画面・計算方法が変わったり、公開をやめたりすることがあります。</li>
+    <li>変更によって、同じ入力でも以前と結果が変わることがあります。</li>
+  </ul>
+
+  <h2 id="log">利用記録について</h2>
+  <ul>
+    <li>ツールの改善のため、<b>使った操作とその内容を開発者が記録</b>しています。誰が使ったか（アカウントや連絡先）は記録しません。</li>
+    <li>記録する内容：ページを開いたこと、押したボタン、<b>最適化に使った名簿（名前・レート）・相手の想定オーダー・結果</b>、<b>棋譜解析に使った棋譜の本文・選手名・推定レート</b>、貼り付けたレート、端末の種類（スマホ／PCなど）。</li>
+    <li>同じ端末からの利用かどうかを見分けるため、<b>端末ごとのランダムな番号</b>（例：<code>a3f9c2d1</code>）を記録に付けています。番号はでたらめな文字列で、そこから誰かは分かりません。</li>
+    <li>記録は開発者のGoogleスプレッドシートに保存され、開発者だけが見られます。部外に公開することはありません。</li>
+    <li>知られたくない名前や棋譜は入力しないでください（あだ名でも動きます）。</li>
+  </ul>
+
+  <h2 id="license">免責・ライセンス</h2>
+  <ul>
+    <li>部内で使うために個人で作ったツールです。計算結果を使ったことで生じた結果について、開発者は責任を負えません。</li>
+    <li>棋譜解析エンジン：やねうら王 WebAssembly版（GPLv3, <a href="https://github.com/yaneurao/YaneuraOu">yaneurao/YaneuraOu</a>）。評価関数：tanuki-『Háo』（GPLv3, <a href="https://github.com/nodchip/tanuki-">nodchip/tanuki-</a>）。</li>
+  </ul>
+
+  <footer>
+    <a href="index.html">団体戦オーダーへ</a> ・ <a href="kifu.html">棋譜からレート推定へ</a> ・ <a href="guide.html">使い方へ</a>
+  </footer>
+</div>
+</body>
+</html>

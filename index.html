@@ -18,6 +18,7 @@
 <title>大学将棋団体戦オーダー</title>
 <meta name="claude:search" content="7人制の将棋団体戦で、名簿順を崩さずに出場7人を選ぶオーダー最適化ツール。自チームと相手の名簿にレートを入れ、相手の想定オーダーに対する勝率が高い選抜を全数探索して、盤別の勝率や候補ランキングを表示する。暗い盤面風のデザインで、駒の形のタイルに各盤の勝率が並ぶ。">
 <script src="coi-serviceworker.min.js"></script>
+<script src="usage-log.js"></script> <!-- 利用記録(notes.html参照) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -66,6 +67,7 @@
   .gatenote{color:var(--dim);font-size:11.5px;margin-top:22px;line-height:1.7}
 
   /* ===== 本体 ===== */
+  #app.open{display:block}
   #app{display:none;max-width:1180px;margin:0 auto;padding:26px 20px 80px}
   header.top{display:flex;align-items:flex-end;justify-content:space-between;
     gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:22px}
@@ -191,19 +193,49 @@
   .appear .meter{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin-left:6px;overflow:hidden}
   .appear .meter i{display:block;height:100%;background:var(--ai)}
   .hidden{display:none!important}
+  details.adv>summary{display:none}
+  .moreRanks{display:none}
 
   /* ===== スマホ向け（幅640px以下） ===== */
   @media(max-width:640px){
     #app{padding:16px 10px 60px}
+    /* 並び順: 名簿 → 相手の想定 → 結果 → 詳細設定 */
+    #app.open{display:flex;flex-direction:column;padding-bottom:96px}
+    #app.open>*{order:6}
+    #app.open>header.top{order:0}
+    #app.open>.grid{order:1}
+    #app.open>.panel{order:2}
+    #app.open>.run-row{order:3}
+    #app.open>#results{order:4}
+    #app.open>details.adv{order:5;margin-top:24px}
+    details.adv{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 12px}
+    details.adv>summary{display:block;cursor:pointer;padding:13px 2px;font-size:14px;color:var(--muted);list-style:none}
+    details.adv>summary::-webkit-details-marker{display:none}
+    details.adv>summary::before{content:"▸ ";color:var(--dim)}
+    details.adv[open]>summary::before{content:"▾ "}
+    details.adv[open]{padding-bottom:12px}
+    /* 最適化ボタンは画面下に固定 */
+    .run-row{position:fixed;left:0;right:0;bottom:0;z-index:50;margin:0;gap:10px;
+      padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+      background:rgba(10,13,18,.96);border-top:1px solid var(--line);backdrop-filter:blur(6px)}
+    .run-row .btn-go{flex:1;padding:13px 10px;font-size:16px}
+    .run-row #warn{flex:0 1 45%;font-size:11.5px;line-height:1.4}
+    .run-row #warn:empty{display:none}
+    /* 名簿まわりを詰める */
+    .grid .panel .sub{display:none}
+    .grid .panel button.ghost{font-size:12.5px;padding:7px 9px}
+    /* 候補は1件だけ出して、残りは折りたたみ */
+    .cards.fold .rank:not(.active){display:none}
+    .moreRanks{display:block;width:100%;margin-top:8px}
     .panel{padding:12px}
     input,select{font-size:16px}               /* iOSの入力時ズームを防ぐ */
     button{padding:8px 12px}
-    table.roster td{padding:3px 2px}
+    table.roster td{padding:2px 2px}
     table.roster td.n{width:18px;font-size:11px}
     table.roster td.mv{width:30px}
-    table.roster td.mv button{width:28px;height:20px;font-size:11px;line-height:18px}
-    table.roster input.name{min-width:4.5em;padding:6px 6px}
-    table.roster input.rate{width:60px;padding:6px 5px}
+    table.roster td.mv button{width:28px;height:17px;font-size:11px;line-height:15px}
+    table.roster input.name{min-width:4.5em;padding:4px 6px}
+    table.roster input.rate{width:60px;padding:4px 5px}
     table.roster td.rng{width:auto}
     .strip{gap:1px}
     .strip .cell{width:6px;height:12px}
@@ -219,7 +251,7 @@
     .appear td.r .meter{width:36px}
   }
 
-  /* ===== 共通リンクバー(3ページ共通) ===== */
+  /* ===== 共通リンクバー(全ページ共通) ===== */
   .topbar{position:relative;z-index:1000;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
     padding:8px 14px;background:#0A0D12;border-bottom:1px solid #2B333F;font-family:"Noto Sans JP",system-ui,sans-serif}
   .topbar .tb-brand{font-weight:700;font-size:14px;color:#EAEDF3;margin-right:auto;white-space:nowrap}
@@ -230,7 +262,7 @@
   .topbar a.tb.on{background:#E24B3A;border-color:#E24B3A;color:#fff;font-weight:700}
   @media(max-width:480px){.topbar{padding:7px 10px}.topbar .tb-brand{display:none}.topbar a.tb{flex:1;text-align:center;padding:10px 6px}}
 </style>
-<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb on" href="https://kokikurozu.github.io/shogi_member_tool/index.html" aria-current="page">オーダー</a><a class="tb" href="https://kokikurozu.github.io/shogi_member_tool/kifu.html">棋譜解析</a><a class="tb" href="https://kokikurozu.github.io/shogi_member_tool/guide.html">使い方</a></div>
+<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb on" href="https://kokikurozu.github.io/shogi_member_tool/index.html" aria-current="page">オーダー</a><a class="tb" href="https://kokikurozu.github.io/shogi_member_tool/kifu.html">棋譜解析</a><a class="tb" href="https://kokikurozu.github.io/shogi_member_tool/guide.html">使い方</a><a class="tb" href="https://kokikurozu.github.io/shogi_member_tool/notes.html">注意事項</a></div>
 
 
 <!-- ============ パスワード ============ -->
@@ -256,6 +288,8 @@
     </div>
   </header>
 
+  <details class="adv" id="advBox" open>
+  <summary>詳細設定・保存・JSON・レート取り込み</summary>
   <div class="controls">
     <div class="field"><label>勝率モデル</label>
       <select id="model">
@@ -317,6 +351,7 @@
       <span id="pasteMsg" class="hint" style="color:var(--dim);font-size:12px"></span>
     </div>
   </div>
+  </details>
 
   <div class="grid">
     <div class="panel">
@@ -419,9 +454,11 @@ async function tryUnlock(){
   if(!v){ err.textContent="パスワードを入力してください"; return; }
   if(await sha256(v) === PASS_HASH){
     document.getElementById("gate").style.display="none";
-    document.getElementById("app").style.display="block";
+    document.getElementById("app").classList.add("open");
+    window.logUsage&&logUsage("パスワードで開いた");
   } else {
     err.textContent="パスワードが違います";
+    window.logUsage&&logUsage("パスワード違い");
     document.getElementById("pw").select();
   }
 }
@@ -811,7 +848,8 @@ function evalLineup(ratings, lus, st){
 function run(){
   const warn=document.getElementById("warn");
   const {errs, goodLus, probSum}=validate();
-  if(errs.length){ warn.textContent="⚠ "+errs.join(" / "); document.getElementById("results").style.display="none"; return; }
+  if(errs.length){ warn.textContent="⚠ "+errs.join(" / "); document.getElementById("results").style.display="none";
+    window.logUsage&&logUsage("最適化（入力エラー）",{errs,config:currentConfig()},errs.join(" / ")); return; }
   warn.textContent="";
   const st=currentSettings();
   const ts=state.teamSize;
@@ -834,6 +872,16 @@ function run(){
     .slice(0,ts).sort((a,b)=>a-b);
   const baseEv=evalLineup(strong.map(i=>state.our[i].rating), lus, st);
   renderResults(results, st, key, strong, baseEv);
+  if(window.logUsage){
+    const nm=idx=>idx.map(i=>state.our[i].name);
+    const b=results[0].ev;
+    logUsage("最適化",{
+      config:currentConfig(),
+      best:{order:nm(results[0].idx), teamWin:+(b.tw*100).toFixed(1), expectedBoards:+b.eb.toFixed(2), worst:+(b.worst*100).toFixed(1)},
+      strongest:{order:nm(strong), teamWin:+(baseEv.tw*100).toFixed(1)},
+      top:results.slice(0,st.topN).map(r=>({order:nm(r.idx), teamWin:+(r.ev.tw*100).toFixed(1)}))
+    }, `推奨 ${(b.tw*100).toFixed(1)}%（最強7人 ${(baseEv.tw*100).toFixed(1)}%）・相手案${lus.length}件・${st.model||""}`);
+  }
 }
 
 /* ========= 結果描画 ========= */
@@ -862,6 +910,18 @@ function renderResults(results, st, key, strongIdx, baseEv){
     cards.appendChild(c);
   });
 
+  // スマホでは候補を1件だけ表示し、残りはボタンで開く
+  cards.classList.add("fold");
+  if(results.slice(0, st.topN).length>1){
+    const mb=document.createElement("button"); mb.className="ghost moreRanks";
+    const n=results.slice(0, st.topN).length-1;
+    mb.textContent=`他の候補を表示（${n}件）`;
+    mb.addEventListener("click",()=>{
+      const f=cards.classList.toggle("fold");
+      mb.textContent=f?`他の候補を表示（${n}件）`:"候補をたたむ";
+    });
+    cards.appendChild(mb);
+  }
   showDetail(0);
   renderAppearance();
 }
@@ -1062,6 +1122,31 @@ document.getElementById("addLu").addEventListener("click",()=>{
   state.oppLineups.push({prob:0.1, sel:new Array(state.opp.length).fill(false)}); renderLineups(); scheduleSave();
 });
 document.getElementById("run").addEventListener("click",run);
+// 利用記録: ボタン操作(押されたことだけ。最適化の中身は run() 側で記録)
+{
+  const LABELS={sortDescBtn:"レート降順に整列",altBtn:"交互配置に整列",optArrBtn:"相手に合わせて配置を最適化",
+    genFlexBtn:"汎用名簿: 選択肢が多い",genWidthBtn:"汎用名簿: 主力の盤の幅",genRobustBtn:"汎用名簿: 平均して強い",
+    shuffleOppBtn:"相手の配置をバラバラにする",loadSample:"サンプル読込",exportJson:"JSON書出",copyJson:"JSONコピー",
+    importBtn:"JSON読込",slotSave:"スロットに保存",slotLoad:"スロットを読込",slotDel:"スロットを削除",
+    importKifuBtn:"棋譜解析の結果を取り込む",addLu:"想定オーダーを手動追加"};
+  document.addEventListener("click",e=>{
+    const b=e.target.closest&&e.target.closest("button[id]");
+    if(b && LABELS[b.id] && window.logUsage) logUsage(LABELS[b.id]);
+  },true);
+  document.getElementById("pasteApply").addEventListener("click",()=>{
+    window.logUsage&&logUsage("レートを貼り付け",{text:document.getElementById("pasteArea").value});
+  },true);
+  document.getElementById("autoCount").addEventListener("change",e=>{
+    window.logUsage&&logUsage("想定オーダーを自動生成",{count:e.target.value},e.target.value+"件");
+  });
+}
+// スマホでは詳細設定を閉じた状態で始める
+if(matchMedia("(max-width:640px)").matches) document.getElementById("advBox").open=false;
+document.getElementById("run").addEventListener("click",()=>{
+  if(!matchMedia("(max-width:640px)").matches) return;
+  setTimeout(()=>{const r=document.getElementById("results");
+    if(r && r.offsetParent) r.scrollIntoView({behavior:"smooth",block:"start"});},150);
+});
 document.getElementById("model").addEventListener("change",e=>{
   document.getElementById("sigmaField").style.display = e.target.value==="81dojo" ? "" : "none";
   scheduleSave();

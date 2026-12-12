@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-title" content="団体戦オーダー">
 <title>棋譜からレート推定</title>
 <script src="coi-serviceworker.min.js"></script>
+<script src="usage-log.js"></script> <!-- 利用記録(notes.html参照) -->
 <style>
   :root{--bg:#0E1116;--panel:#171B23;--panel2:#1E2530;--line:#2B333F;--ink:#EAEDF3;
     --muted:#8C97A8;--dim:#5C6674;--shu:#E24B3A;--ai:#5B79CC;--ok:#3FB27F;--gold:#C9A24B;
@@ -66,7 +67,7 @@
     .btn-go{width:100%;padding:12px}
   }
 
-  /* ===== 共通リンクバー(3ページ共通) ===== */
+  /* ===== 共通リンクバー(全ページ共通) ===== */
   .topbar{position:relative;z-index:1000;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
     padding:8px 14px;background:#0A0D12;border-bottom:1px solid #2B333F;font-family:"Noto Sans JP",system-ui,sans-serif}
   .topbar .tb-brand{font-weight:700;font-size:14px;color:#EAEDF3;margin-right:auto;white-space:nowrap}
@@ -77,7 +78,7 @@
   .topbar a.tb.on{background:#E24B3A;border-color:#E24B3A;color:#fff;font-weight:700}
   @media(max-width:480px){.topbar{padding:7px 10px}.topbar .tb-brand{display:none}.topbar a.tb{flex:1;text-align:center;padding:10px 6px}}
 </style>
-<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb" href="index.html">オーダー</a><a class="tb on" href="kifu.html" aria-current="page">棋譜解析</a><a class="tb" href="guide.html">使い方</a></div>
+<div class="topbar"><span class="tb-brand">大学将棋 <b>団体戦</b>オーダー</span><a class="tb" href="index.html">オーダー</a><a class="tb on" href="kifu.html" aria-current="page">棋譜解析</a><a class="tb" href="guide.html">使い方</a><a class="tb" href="notes.html">注意事項</a></div>
 
 
 <div class="wrap">
@@ -219,7 +220,7 @@ async function fetchEval(url,onProgress){
 const MB=n=>(n/1048576).toFixed(1);
 let initSeq=0;
 async function initEngine(mode){
-  const seq=++initSeq, def=ENGINES[mode], st=$("engStatus");
+  const seq=++initSeq, def=ENGINES[mode], st=$("engStatus"); const t0=performance.now();
   const setSt=(cls,txt)=>{ if(seq===initSeq){ st.className="status "+cls; st.textContent=txt; } };
   $("run").disabled=true;
   if(engine){ try{ engine.terminate(); }catch(e){} engine=null; listeners=[]; }
@@ -261,9 +262,11 @@ async function initEngine(mode){
     if(evalBuf){ try{ eng.FS.unlink("/nn.bin"); }catch(e){} evalBuf=null; } // 読み込み済みなので64MBのコピーを解放(スマホのメモリ対策)
     send("usinewgame");
     setSt("ok",`エンジン準備完了（${def.label}・${threads}スレッド）`);
+    window.logUsage&&logUsage("エンジン準備完了",{mode,threads,sec:+((performance.now()-t0)/1000).toFixed(1)},`${mode}・${threads}スレッド・${((performance.now()-t0)/1000).toFixed(1)}秒`);
     if(seq===initSeq) $("run").disabled=false;
   }catch(e){
     setSt("err","エンジン読み込み失敗: "+e.message);
+    window.logUsage&&logUsage("エンジン読み込み失敗",{mode,error:String(e.message),coi:!!self.crossOriginIsolated,cores:navigator.hardwareConcurrency||null},String(e.message));
   }
 }
 $("engMode").addEventListener("change",e=>initEngine(e.target.value));
@@ -283,10 +286,11 @@ $("kifFile").addEventListener("change",e=>{
 $("run").addEventListener("click",async()=>{
   const moves=parseKifMoves($("kifText").value);
   const msg=$("msg");
-  if(moves.length<4){ msg.style.color="var(--shu)"; msg.textContent="手が短すぎるか、KIFを解析できませんでした（指し手行の形式を確認）。"; return; }
+  if(moves.length<4){ msg.style.color="var(--shu)"; msg.textContent="手が短すぎるか、KIFを解析できませんでした（指し手行の形式を確認）。";
+    window.logUsage&&logUsage("棋譜解析（読めない棋譜）",{moves:moves.length,kifu:$("kifText").value}); return; }
   msg.style.color="var(--dim)"; msg.textContent=moves.length+"手を解析します…";
   $("run").disabled=true; $("engMode").disabled=true; $("bar").style.display="block"; $("result").style.display="none";
-  const nodes=+$("nodes").value;
+  const nodes=+$("nodes").value; const t0=performance.now();
 
   // 各局面を1回ずつ評価
   const wr=[]; const pref=[];
@@ -304,6 +308,16 @@ $("run").addEventListener("click",async()=>{
     loss[i%2].push(l);
   }
   renderResult(loss);
+  if(window.logUsage){
+    const res=[["先手",0],["後手",1]].filter(([,s])=>loss[s].length).map(([label,s])=>{
+      const a=loss[s], avg=a.reduce((x,y)=>x+y,0)/a.length, bl=a.filter(l=>l>=0.2).length;
+      return {side:label, moves:a.length, avgLossPct:+(avg*100).toFixed(2), blunderPct:+(bl/a.length*100).toFixed(1), rating:ratingFromLoss(avg*100)};
+    });
+    const sideSel=$("side").value, who=$("playerName").value.trim();
+    logUsage("棋譜解析",{player:who, side:sideSel==="both"?"両者":(sideSel==="0"?"先手":"後手"), engine:$("engMode").value, nodes,
+      sec:+((performance.now()-t0)/1000).toFixed(1), results:res, kifu:$("kifText").value},
+      `${who||"(名前なし)"}・${moves.length}手・`+res.map(r=>`${r.side} ${r.rating}`).join(" / "));
+  }
   $("run").disabled=false; $("engMode").disabled=false; $("bar").style.display="none";
   msg.textContent="解析完了。";
 });
@@ -356,7 +370,8 @@ $("copyBtn").addEventListener("click",async()=>{
   const name=$("sendName").value.trim(), rating=Math.round(+$("sendRating").value), msg=$("sendMsg");
   if(!name||!rating){ msg.style.color="var(--shu)"; msg.textContent="選手名とレートを入れてください。"; return; }
   try{ await navigator.clipboard.writeText(`${name} ${rating}`); msg.style.color="var(--ok)";
-    msg.textContent=`「${name} ${rating}」をコピーしました。編成ツールの『レートを貼り付け』に貼ってください。`; }
+    msg.textContent=`「${name} ${rating}」をコピーしました。編成ツールの『レートを貼り付け』に貼ってください。`;
+    window.logUsage&&logUsage("レートをコピー",{name,rating},`${name} ${rating}`); }
   catch(e){ msg.style.color="var(--shu)"; msg.textContent=`コピーできませんでした。手で「${name} ${rating}」と入力してください。`; }
 });
 /* 編成ツールへの受け渡し(共有localStorageキュー) */
@@ -371,5 +386,6 @@ $("sendBtn").addEventListener("click",()=>{
   catch(e){ msg.style.color="var(--shu)"; msg.textContent="保存に失敗しました（ブラウザ設定）。"; return; }
   msg.style.color="var(--ok)";
   msg.textContent=`「${name} = ${rating}」を送信しました（受信待ち ${q.length}件）。編成ツールで「棋譜解析の結果を取り込む」を押すと反映されます。`;
+  window.logUsage&&logUsage("編成ツールへ送る",{name,rating},`${name} ${rating}`);
 });
 </script>
